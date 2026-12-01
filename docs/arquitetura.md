@@ -91,3 +91,28 @@ O utilitário `limpar_fotos.py` foi implantado para remover fotografias elegíve
 ## 7. Limites desta documentação
 
 Esta é a primeira versão, baseada no levantamento de `app.py`, `database.py`, dependências e histórico de implantação. Não inclui credenciais, endereços internos, dados reais, diagrama completo de infraestrutura ou garantia de cobertura integral dos testes. Deve ser atualizada junto com as mudanças no código.
+
+## Reativação de motoristas e atribuição de escalas
+
+Atualização de 01/12/2026.
+
+A desativação de um motorista desativa seu cadastro,
+acesso e escalas, preservando o histórico de jornadas.
+
+A reativação restabelece o cadastro e o acesso, mas
+não restaura automaticamente a escala anterior.
+
+O painel administrativo lista todos os motoristas
+ativos, inclusive aqueles sem escala definida.
+
+A rota `/editar_escala` recebe o identificador do
+motorista e permite:
+
+- Criar uma escala quando não existe escala ativa.
+- Atualizar a escala ativa existente.
+- Rejeitar motoristas e veículos inativos.
+- Validar os horários informados.
+- Impedir a criação de escalas ativas duplicadas.
+
+O motorista sem escala ativa não pode iniciar jornada.
+As jornadas anteriormente registradas permanecem intactas.

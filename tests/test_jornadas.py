@@ -203,3 +203,61 @@ class TestJornadas(AmbienteJornadas):
             )
         finally:
             db.close()
+
+    def test_motorista_sem_escala(self):
+        db = self.database.conectar()
+
+        try:
+            with db:
+                db.execute("""
+                    UPDATE escalas SET ativo = 0
+                    WHERE motorista_id = ?
+                """, (self.motoristas[1],))
+        finally:
+            db.close()
+
+        token = self.acessar_motorista(2)
+
+        itens = (
+            "retrovisores", "farol_alto",
+            "seta_dianteira", "seta_traseira",
+            "luz_freio", "brake_light", "pneus",
+            "avarias_bancos", "avarias_painel",
+            "riscos_portas", "outras_avarias"
+        )
+
+        dados = {
+            "acao": "iniciar",
+            "km_inicial": "1100",
+            "bateria_inicial": "80",
+            "csrf_token": token
+        }
+
+        dados.update({item: "sim" for item in itens})
+
+        resposta = self.cliente.post(
+            "/jornada", data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with self.cliente.session_transaction() as sessao:
+            mensagens = sessao.get("_flashes", [])
+
+            self.assertTrue(any(
+                "Não existe uma escala ativa válida" in mensagem
+                for _, mensagem in mensagens
+            ))
+
+        db = self.database.conectar()
+
+        try:
+            total = db.execute("""
+                SELECT COUNT(*) FROM jornadas
+                WHERE motorista_id = ?
+            """, (self.motoristas[1],)).fetchone()[0]
+
+            self.assertEqual(total, 0)
+
+        finally:
+            db.close()

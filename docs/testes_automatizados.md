@@ -82,3 +82,35 @@ Data: 24/11/2026
 - Implantar integracao continua.
 - Avaliar cobertura de codigo.
 - Ampliar os testes de concorrencia.
+
+## Manutenção de escalas — 01/12/2026
+
+Correção do fluxo de atribuição de escala após a
+reativação de motoristas.
+
+Novos testes em `tests/test_escalas.py`:
+
+- Desativação da escala ativa.
+- Reativação e exibição no painel.
+- Atribuição de nova escala.
+- Edição sem duplicidade.
+- Rejeição de motorista inativo.
+- Rejeição de veículo inativo.
+- Rejeição de horário inválido.
+- Preservação do histórico de jornadas.
+
+Teste complementar em `tests/test_jornadas.py`:
+
+- Bloqueio de início de jornada sem escala ativa.
+
+Resultado da suíte completa em 01/12/2026:
+
+- Testes anteriores: 56.
+- Novos testes: 9.
+- Total executado: 65.
+- Total aprovado: 65.
+- Falhas: 0.
+- Tempo de execução: 26,162 segundos.
+
+Os testes utilizam bancos temporários isolados,
+preservando a autenticação administrativa e o CSRF.

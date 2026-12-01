@@ -98,3 +98,23 @@ O banco armazena nomes/referências dos arquivos de fotografia; os arquivos fica
 ## 9. Pendências de documentação
 
 Documentar separadamente o procedimento de backup/restauração na AWS, a política de retenção de backups, as verificações de integridade e as permissões de acesso às informações. Esta versão descreve o esquema observado no código, não uma auditoria completa do banco em produção.
+
+## Ciclo de vida das escalas
+
+Atualização de 01/12/2026.
+
+As escalas desativadas permanecem armazenadas no banco.
+
+Quando um motorista é reativado, uma nova escala pode
+ser atribuída pelo painel administrativo, sem restaurar
+automaticamente o veículo ou turno anterior.
+
+Caso já exista uma escala ativa, a operação atualiza
+o registro existente.
+
+A atribuição utiliza uma transação `BEGIN IMMEDIATE`
+e mantém a proteção do índice único parcial
+`idx_escalas_motorista_ativo`.
+
+Esta manutenção não exige migração de banco de dados
+nem alteração dos registros históricos de jornadas.

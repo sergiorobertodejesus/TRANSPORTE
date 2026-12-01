@@ -353,16 +353,17 @@ def painel_admin():
         escalas = db.execute("""
             SELECT
                 e.id,
-                e.motorista_id,
+                m.id AS motorista_id,
                 e.veiculo_id,
                 e.hora_inicio,
                 e.hora_fim,
                 m.nome AS motorista,
                 v.nome AS veiculo
-            FROM escalas e
-            JOIN motoristas m ON m.id = e.motorista_id
-            JOIN veiculos v ON v.id = e.veiculo_id
-            WHERE e.ativo = 1
+            FROM motoristas m
+            LEFT JOIN escalas e
+                ON e.motorista_id = m.id AND e.ativo = 1
+            LEFT JOIN veiculos v ON v.id = e.veiculo_id
+            WHERE m.ativo = 1
             ORDER BY m.nome
         """).fetchall()
 
@@ -1578,54 +1579,107 @@ def exportar_relatorio_excel():
 
 @app.route("/editar_escala", methods=["POST"])
 def editar_escala():
+    import re
+    import sqlite3
+
     if "administrador_id" not in session:
         return redirect(url_for("login_admin"))
 
-    escala_id = request.form.get("escala_id", "").strip()
-    veiculo_id = request.form.get("veiculo_id", "").strip()
-    hora_inicio = request.form.get("hora_inicio", "").strip()
-    hora_fim = request.form.get("hora_fim", "").strip()
+    motorista_id = request.form.get(
+        "motorista_id", ""
+    ).strip()
+    veiculo_id = request.form.get(
+        "veiculo_id", ""
+    ).strip()
+    hora_inicio = request.form.get(
+        "hora_inicio", ""
+    ).strip()
+    hora_fim = request.form.get(
+        "hora_fim", ""
+    ).strip()
 
-    if not escala_id.isdigit() or not veiculo_id.isdigit():
-        flash("Selecione uma escala e um veículo válidos.", "erro")
+    if not motorista_id.isdigit() or not veiculo_id.isdigit():
+        flash("Selecione motorista e veículo válidos.", "erro")
         return redirect(url_for("painel_admin"))
 
-    import re
+    formato = re.compile(r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
 
-    formato_hora = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
-
-    if not formato_hora.fullmatch(hora_inicio) or not formato_hora.fullmatch(hora_fim):
-        flash("Informe horários válidos no formato HH:MM.", "erro")
+    if not formato.fullmatch(hora_inicio) or not formato.fullmatch(hora_fim):
+        flash("Informe horários válidos.", "erro")
         return redirect(url_for("painel_admin"))
+
+    motorista_id = int(motorista_id)
+    veiculo_id = int(veiculo_id)
 
     db = conectar()
+
     try:
-        escala = db.execute(
-            "SELECT id FROM escalas WHERE id = ? AND ativo = 1",
-            (int(escala_id),)
-        ).fetchone()
+        db.execute("BEGIN IMMEDIATE")
 
-        veiculo = db.execute(
-            "SELECT id FROM veiculos WHERE id = ? AND ativo = 1",
-            (int(veiculo_id),)
-        ).fetchone()
+        motorista = db.execute("""
+            SELECT id FROM motoristas
+            WHERE id = ? AND ativo = 1
+        """, (motorista_id,)).fetchone()
 
-        if not escala or not veiculo:
-            flash("Escala ou veículo não encontrado ou inativo.", "erro")
+        veiculo = db.execute("""
+            SELECT id FROM veiculos
+            WHERE id = ? AND ativo = 1
+        """, (veiculo_id,)).fetchone()
+
+        if not motorista or not veiculo:
+            flash("Motorista ou veículo inativo ou inválido.", "erro")
             return redirect(url_for("painel_admin"))
 
-        db.execute("""
-            UPDATE escalas
-            SET veiculo_id = ?, hora_inicio = ?, hora_fim = ?
-            WHERE id = ? AND ativo = 1
-        """, (int(veiculo_id), hora_inicio, hora_fim, int(escala_id)))
+        escalas = db.execute("""
+            SELECT id FROM escalas
+            WHERE motorista_id = ? AND ativo = 1
+        """, (motorista_id,)).fetchall()
+
+        if len(escalas) > 1:
+            flash("Motorista possui escalas duplicadas.", "erro")
+            return redirect(url_for("painel_admin"))
+
+        if escalas:
+            db.execute("""
+                UPDATE escalas
+                SET veiculo_id = ?,
+                    hora_inicio = ?,
+                    hora_fim = ?
+                WHERE id = ? AND ativo = 1
+            """, (
+                veiculo_id,
+                hora_inicio,
+                hora_fim,
+                escalas[0]["id"]
+            ))
+        else:
+            db.execute("""
+                INSERT INTO escalas (
+                    motorista_id,
+                    veiculo_id,
+                    hora_inicio,
+                    hora_fim,
+                    ativo
+                )
+                VALUES (?, ?, ?, ?, 1)
+            """, (
+                motorista_id,
+                veiculo_id,
+                hora_inicio,
+                hora_fim
+            ))
 
         db.commit()
-        flash("Escala atualizada com sucesso.", "sucesso")
-    except Exception:
+        flash("Escala salva com sucesso.", "sucesso")
+
+    except sqlite3.Error:
         db.rollback()
-        flash("Não foi possível atualizar a escala.", "erro")
+        app.logger.exception("Erro ao salvar escala")
+        flash("Não foi possível salvar a escala.", "erro")
+
     finally:
+        if db.in_transaction:
+            db.rollback()
         db.close()
 
     return redirect(url_for("painel_admin"))

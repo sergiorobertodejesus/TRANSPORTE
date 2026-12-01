@@ -544,19 +544,22 @@ body:has(> .admin-painel) {
                     {% for e in escalas %}
                     <tr>
                         <td>{{ e.motorista }}</td>
-                        <td>{{ e.veiculo }}</td>
+                        <td>{{ e.veiculo or 'Sem escala definida' }}</td>
                         <td colspan="3">
                             <form method="post"
                                   action="{{ url_for('editar_escala') }}"
                                   class="admin-acoes"
                                   style="align-items:center; min-width:650px;">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                <input type="hidden" name="escala_id"
-                                       value="{{ e.id }}">
+                                <input type="hidden" name="motorista_id"
+                                       value="{{ e.motorista_id }}">
 
                                 <select name="veiculo_id" required
                                         aria-label="Novo veículo para {{ e.motorista }}"
                                         style="padding:9px; border:1px solid #bbb; border-radius:6px;">
+                                    <option value=""
+                                        {% if not e.veiculo_id %}selected{% endif %}
+                                        disabled>Selecione o veículo</option>
                                     {% for v in veiculos %}
                                     <option value="{{ v.id }}"
                                         {% if v.id == e.veiculo_id %}selected{% endif %}>
@@ -566,12 +569,12 @@ body:has(> .admin-painel) {
                                 </select>
 
                                 <input type="time" name="hora_inicio"
-                                       value="{{ e.hora_inicio }}" required
+                                       value="{{ e.hora_inicio or '' }}" required
                                        aria-label="Início do turno de {{ e.motorista }}"
                                        style="padding:9px; border:1px solid #bbb; border-radius:6px;">
 
                                 <input type="time" name="hora_fim"
-                                       value="{{ e.hora_fim }}" required
+                                       value="{{ e.hora_fim or '' }}" required
                                        aria-label="Fim do turno de {{ e.motorista }}"
                                        style="padding:9px; border:1px solid #bbb; border-radius:6px;">
 
@@ -583,7 +586,7 @@ body:has(> .admin-painel) {
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="6">Nenhuma escala ativa encontrada.</td>
+                        <td colspan="6">Nenhum motorista ativo encontrado.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
