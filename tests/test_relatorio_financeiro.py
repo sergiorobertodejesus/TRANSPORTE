@@ -39,7 +39,9 @@ class TestRelatorioFinanceiro(unittest.TestCase):
                 jornada_id INTEGER,
                 uber_total REAL,
                 noventa_nove_total REAL,
-                corridas_particulares REAL
+                corridas_particulares REAL,
+                uber_promocao REAL NOT NULL DEFAULT 0,
+                noventa_nove_promocao REAL NOT NULL DEFAULT 0
             );
 
             CREATE TABLE despesas (
@@ -66,7 +68,12 @@ class TestRelatorioFinanceiro(unittest.TestCase):
                 (4, 2, 2, NULL, 'EM_ANDAMENTO'),
                 (5, 1, 1, '2026-11-23T14:00:00-03:00', 'ENCERRADA');
 
-            INSERT INTO ganhos VALUES
+            INSERT INTO ganhos (
+                jornada_id,
+                uber_total,
+                noventa_nove_total,
+                corridas_particulares
+            ) VALUES
                 (1, 300, 150, 50),
                 (2, 250, 150, 0),
                 (3, 200, 150, 0),
@@ -147,3 +154,39 @@ class TestRelatorioFinanceiro(unittest.TestCase):
         self.assertEqual(resultado["geral"]["bruto"], 0)
         self.assertEqual(resultado["motoristas"], {})
         self.assertEqual(resultado["veiculos"], {})
+
+    def test_desconto_promocoes(self):
+        self.db.execute("""
+            UPDATE ganhos
+            SET uber_promocao = 82,
+                noventa_nove_promocao = 30
+            WHERE jornada_id = 1
+        """)
+
+        resultado = consolidar_financeiro(
+            self.db, "2026-11-24"
+        )
+
+        geral = resultado["geral"]
+
+        self.assertEqual(geral["bruto"], Decimal("1138"))
+        self.assertEqual(geral["despesas"], Decimal("180"))
+        self.assertEqual(geral["liquido"], Decimal("958"))
+
+        motorista = resultado["motoristas"][
+            (1, "Motorista A")
+        ]
+
+        self.assertEqual(
+            motorista["bruto"], Decimal("738")
+        )
+        self.assertEqual(
+            motorista["liquido"], Decimal("598")
+        )
+
+        gs = resultado["veiculos"][
+            (1, "GS", "TESTE01")
+        ]
+
+        self.assertEqual(gs["bruto"], Decimal("788"))
+        self.assertEqual(gs["liquido"], Decimal("678"))

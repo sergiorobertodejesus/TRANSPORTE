@@ -31,6 +31,8 @@ def consultar_jornadas(db, dia):
                     COALESCE(uber_total, 0)
                     + COALESCE(noventa_nove_total, 0)
                     + COALESCE(corridas_particulares, 0)
+                    - COALESCE(uber_promocao, 0)
+                    - COALESCE(noventa_nove_promocao, 0)
                 ) AS bruto
             FROM ganhos
             GROUP BY jornada_id

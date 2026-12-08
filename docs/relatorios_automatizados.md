@@ -26,7 +26,11 @@ financeiros e da produtividade da frota.
 
 ## 4. Criterios financeiros
 
-Bruto = Uber + 99 + corridas particulares.
+Bruto = Uber + 99 + corridas particulares - promocoes Uber - promocoes 99.
+
+Os valores originais dos aplicativos permanecem registrados.
+As promocoes sao informadas separadamente por aplicativo.
+Jornadas anteriores possuem promocoes iguais a zero.
 
 Liquido operacional = bruto - despesas registradas.
 
