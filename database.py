@@ -169,6 +169,17 @@ def inicializar_banco():
                     f"ALTER TABLE ganhos ADD COLUMN {campo} REAL"
                 )
 
+        # Promocoes dos aplicativos.
+        for campo in (
+            "uber_promocao",
+            "noventa_nove_promocao",
+        ):
+            if campo not in colunas_ganhos:
+                db.execute(
+                    f"ALTER TABLE ganhos ADD COLUMN {campo} "
+                    "REAL NOT NULL DEFAULT 0"
+                )
+
         if "pix_empresa" not in colunas_ganhos:
             db.execute("""
                 ALTER TABLE ganhos

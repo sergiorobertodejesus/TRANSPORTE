@@ -102,6 +102,13 @@ h1 { color:#153b50; }
 </div>
 
 <div class="campo">
+<label for="uber_promocao">Total de promoções Uber (R$)</label>
+<input id="uber_promocao" name="uber_promocao" type="number" min="0"
+       step="0.01" required
+       value="{{ jornada.uber_promocao or 0 }}">
+</div>
+
+<div class="campo">
 <label for="uber_dinheiro">Uber em dinheiro</label>
 <input id="uber_dinheiro" name="uber_dinheiro" type="number" min="0"
        step="0.01"
@@ -120,6 +127,13 @@ h1 { color:#153b50; }
 <input id="noventa_nove_total" name="noventa_nove_total" type="number" min="0"
        step="0.01"
        value="{{ jornada.noventa_nove_total if jornada.noventa_nove_total is not none else '' }}">
+</div>
+
+<div class="campo">
+<label for="noventa_nove_promocao">Total de promoções 99 (R$)</label>
+<input id="noventa_nove_promocao" name="noventa_nove_promocao" type="number" min="0"
+       step="0.01" required
+       value="{{ jornada.noventa_nove_promocao or 0 }}">
 </div>
 
 <div class="campo">

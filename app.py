@@ -427,6 +427,8 @@ def painel_admin():
                 j.foto_km_final,
                 j.status,
                   COALESCE(g.uber_total, 0) AS uber_total,
+                  COALESCE(g.uber_promocao, 0) AS uber_promocao,
+                  COALESCE(g.noventa_nove_promocao, 0) AS noventa_nove_promocao,
                   COALESCE(g.noventa_nove_total, 0) AS noventa_nove_total,
                   COALESCE(g.uber_dinheiro, 0) AS uber_dinheiro,
                   COALESCE(g.noventa_nove_dinheiro, 0) AS noventa_nove_dinheiro,
@@ -444,6 +446,8 @@ def painel_admin():
                   SELECT
                       jornada_id,
                       SUM(uber_total) AS uber_total,
+                      SUM(noventa_nove_promocao) AS noventa_nove_promocao,
+                      SUM(uber_promocao) AS uber_promocao,
                       SUM(noventa_nove_total) AS noventa_nove_total,
                       SUM(uber_dinheiro) AS uber_dinheiro,
                       SUM(noventa_nove_dinheiro) AS noventa_nove_dinheiro,
@@ -488,6 +492,8 @@ def painel_admin():
             (j["uber_total"] or 0)
             + (j["noventa_nove_total"] or 0)
             + (j["corridas_particulares"] or 0)
+            - (j["uber_promocao"] or 0)
+            - (j["noventa_nove_promocao"] or 0)
         )
         despesas = j["total_despesas"] or 0
 
@@ -517,6 +523,12 @@ def painel_admin():
             "foto_km_final": j["foto_km_final"],
             "status": j["status"],
             "uber": j["uber_total"] or 0,
+            "uber_promocao": j["uber_promocao"] or 0,
+            "noventa_nove_promocao": j["noventa_nove_promocao"] or 0,
+            "total_promocoes": (
+                (j["uber_promocao"] or 0)
+                + (j["noventa_nove_promocao"] or 0)
+            ),
             "noventa_nove": j["noventa_nove_total"] or 0,
             "uber_dinheiro": j["uber_dinheiro"] or 0,
             "noventa_nove_dinheiro": j["noventa_nove_dinheiro"] or 0,
@@ -592,6 +604,7 @@ def editar_jornada_admin(jornada_id):
         registro = db.execute("""
             SELECT j.*, m.nome AS motorista, v.nome AS veiculo,
                    g.uber_total, g.uber_dinheiro,
+                   g.uber_promocao, g.noventa_nove_promocao,
                    g.noventa_nove_total, g.noventa_nove_dinheiro,
                    g.corridas_particulares, g.particulares_dinheiro,
                    g.uber_pix, g.noventa_nove_pix, g.particulares_pix,
@@ -636,6 +649,8 @@ def editar_jornada_admin(jornada_id):
             "km_inicial": "KM inicial",
             "km_final": "KM final",
             "uber_total": "Uber total",
+            "uber_promocao": "Promoções Uber",
+            "noventa_nove_promocao": "Promoções 99",
             "uber_dinheiro": "Uber dinheiro",
             "uber_pix": "Uber PIX",
             "noventa_nove_total": "99 total",
@@ -749,6 +764,7 @@ def salvar_correcao_jornada(jornada_id):
 
     campos_ganhos = (
         "uber_total", "uber_dinheiro", "uber_pix",
+        "uber_promocao", "noventa_nove_promocao",
         "noventa_nove_total", "noventa_nove_dinheiro",
         "noventa_nove_pix", "corridas_particulares",
         "particulares_dinheiro", "particulares_pix",
@@ -844,6 +860,16 @@ def salvar_correcao_jornada(jornada_id):
 
         if novos_km["km_final"] < novos_km["km_inicial"]:
             raise ValueError("KM final não pode ser menor que KM inicial.")
+
+        if (
+            novos_ganhos["uber_promocao"] >
+            novos_ganhos["uber_total"]
+            or novos_ganhos["noventa_nove_promocao"] >
+            novos_ganhos["noventa_nove_total"]
+        ):
+            raise ValueError(
+                "A promoção não pode superar o total do aplicativo."
+            )
 
         particulares_recebidos = (
             (novos_ganhos["particulares_dinheiro"] or 0) +
@@ -1141,6 +1167,8 @@ def exportar_relatorio_excel():
                 j.foto_km_final,
                 j.status,
                 COALESCE(g.uber_total, 0) AS uber,
+                COALESCE(g.uber_promocao, 0) AS uber_promocao,
+                COALESCE(g.noventa_nove_promocao, 0) AS noventa_nove_promocao,
                 COALESCE(g.noventa_nove_total, 0) AS noventa_nove,
                 COALESCE(g.uber_dinheiro, 0) AS uber_dinheiro,
                 COALESCE(g.noventa_nove_dinheiro, 0) AS noventa_nove_dinheiro,
@@ -1158,6 +1186,8 @@ def exportar_relatorio_excel():
                 SELECT
                     jornada_id,
                     SUM(uber_total) AS uber_total,
+                    SUM(noventa_nove_promocao) AS noventa_nove_promocao,
+                    SUM(uber_promocao) AS uber_promocao,
                     SUM(noventa_nove_total) AS noventa_nove_total,
                     SUM(uber_dinheiro) AS uber_dinheiro,
                     SUM(noventa_nove_dinheiro) AS noventa_nove_dinheiro,
@@ -1186,6 +1216,8 @@ def exportar_relatorio_excel():
                 m.nome AS motorista,
                 v.nome AS veiculo,
                 g.uber_total,
+                g.uber_promocao,
+                g.noventa_nove_promocao,
                 g.uber_dinheiro,
                 g.noventa_nove_total,
                 g.noventa_nove_dinheiro,
@@ -1262,6 +1294,8 @@ def exportar_relatorio_excel():
     faturamento_total = sum(
         (j["uber"] or 0) + (j["noventa_nove"] or 0)
         + (j["particulares"] or 0)
+        - (j["uber_promocao"] or 0)
+        - (j["noventa_nove_promocao"] or 0)
         for j in jornadas
     )
     despesas_total = sum(j["despesas"] or 0 for j in jornadas)
@@ -1278,6 +1312,17 @@ def exportar_relatorio_excel():
     resumo.append(["Faturamento bruto", faturamento_total])
     resumo.append(["Despesas", despesas_total])
     resumo.append(["Total líquido operacional", faturamento_total - despesas_total])
+    resumo.append(["Total de promoções Uber", sum(
+        j["uber_promocao"] or 0 for j in jornadas
+    )])
+    resumo.append(["Total de promoções 99", sum(
+        j["noventa_nove_promocao"] or 0 for j in jornadas
+    )])
+    resumo.append(["Total de promoções", sum(
+        (j["uber_promocao"] or 0)
+        + (j["noventa_nove_promocao"] or 0)
+        for j in jornadas
+    )])
 
     aba = wb.create_sheet("Jornadas")
     aba.append([
@@ -1291,7 +1336,8 @@ def exportar_relatorio_excel():
         "PIX particulares", "PIX empresa",
         "Uber presumido", "99 presumido", "Total presumido",
         "Faturamento bruto", "Despesas",
-        "R$/km", "Foto KM inicial", "Foto KM final"
+        "R$/km", "Foto KM inicial", "Foto KM final",
+        "Promoções Uber", "Promoções 99", "Total de promoções"
     ])
 
     for j in jornadas:
@@ -1303,6 +1349,8 @@ def exportar_relatorio_excel():
             (j["uber"] or 0)
             + (j["noventa_nove"] or 0)
             + (j["particulares"] or 0)
+            - (j["uber_promocao"] or 0)
+            - (j["noventa_nove_promocao"] or 0)
         )
         dinheiro = (
             (j["uber_dinheiro"] or 0)
@@ -1356,7 +1404,10 @@ def exportar_relatorio_excel():
                 else None
             ),
             faturamento, j["despesas"], por_km,
-            foto_inicial, foto_final
+            foto_inicial, foto_final,
+            j["uber_promocao"], j["noventa_nove_promocao"],
+            (j["uber_promocao"] or 0)
+            + (j["noventa_nove_promocao"] or 0)
         ])
 
     aba = wb.create_sheet("Ganhos")
@@ -1366,7 +1417,8 @@ def exportar_relatorio_excel():
         "Corridas particulares", "Dinheiro particular",
         "Dinheiro total", "PIX Uber", "PIX 99",
         "PIX particulares", "PIX empresa",
-        "Uber presumido", "99 presumido", "Total presumido"
+        "Uber presumido", "99 presumido", "Total presumido",
+        "Promoções Uber", "Promoções 99", "Total de promoções"
     ])
 
     for g in ganhos:
@@ -1397,7 +1449,10 @@ def exportar_relatorio_excel():
                 if g["uber_pix"] is not None
                 and g["noventa_nove_pix"] is not None
                 else None
-            )
+            ),
+            g["uber_promocao"], g["noventa_nove_promocao"],
+            (g["uber_promocao"] or 0)
+            + (g["noventa_nove_promocao"] or 0)
         ])
 
     aba = wb.create_sheet("Despesas")
@@ -1474,7 +1529,7 @@ def exportar_relatorio_excel():
     resumo["B9"].number_format = "0"
 
     # Indicadores financeiros: formato monetário
-    for linha in resumo.iter_rows(min_row=10, max_row=12, min_col=2, max_col=2):
+    for linha in resumo.iter_rows(min_row=10, max_row=15, min_col=2, max_col=2):
         linha[0].number_format = '"R$" #,##0.00'
 
         # Formatação específica da aba Jornadas
@@ -1530,6 +1585,7 @@ def exportar_relatorio_excel():
             if cabecalho.value in (
                 "Uber presumido", "99 presumido", "Total presumido",
                 "Faturamento bruto", "Despesas", "R$/km",
+                "Promoções Uber", "Promoções 99", "Total de promoções",
                 "PIX Uber", "PIX 99", "PIX particulares", "PIX empresa"
             ):
                 for coluna in planilha.iter_cols(
@@ -2070,8 +2126,10 @@ def jornada():
 
         try:
             uber_total = ler_valor("uber_total")
+            uber_promocao = ler_valor("uber_promocao")
             uber_dinheiro = ler_valor("uber_dinheiro")
             noventa_nove_total = ler_valor("99_total")
+            noventa_nove_promocao = ler_valor("99_promocao")
             noventa_nove_dinheiro = ler_valor("99_dinheiro")
             corridas_particulares = ler_valor("corridas_particulares")
             particulares_dinheiro = ler_valor("particulares_dinheiro")
@@ -2083,6 +2141,13 @@ def jornada():
                 + particulares_dinheiro
             )
             pix_empresa = ler_valor("pix_empresa")
+            if (
+                uber_promocao > uber_total
+                or noventa_nove_promocao > noventa_nove_total
+            ):
+                flash("A promoção não pode superar o total do aplicativo.")
+                return redirect(url_for("area_motorista"))
+
             recarga = ler_valor("recarga")
             combustivel = ler_valor("combustivel")
             outras_despesas = ler_valor("outras_despesas")
@@ -2159,14 +2224,16 @@ def jornada():
                     noventa_nove_total, noventa_nove_dinheiro,
                     corridas_particulares, dinheiro_total, pix_empresa,
                     particulares_dinheiro, uber_pix,
-                    noventa_nove_pix, particulares_pix
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    noventa_nove_pix, particulares_pix,
+                    uber_promocao, noventa_nove_promocao
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 jornada_id, uber_total, uber_dinheiro,
                 noventa_nove_total, noventa_nove_dinheiro,
                 corridas_particulares, dinheiro_total, pix_empresa,
                 particulares_dinheiro, uber_pix,
-                noventa_nove_pix, particulares_pix
+                noventa_nove_pix, particulares_pix,
+                uber_promocao, noventa_nove_promocao
             ))
 
             despesas = [

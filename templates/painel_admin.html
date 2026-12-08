@@ -204,7 +204,7 @@ body:has(> .admin-painel) {
         </section>
 
         <h2>Histórico de jornadas</h2>
-        <p class="admin-nota">O faturamento bruto considera Uber + 99. As despesas aparecem separadamente e não são descontadas do indicador R$/km. O resumo financeiro acompanha os filtros selecionados.</p>
+        <p class="admin-nota">O faturamento bruto considera Uber + 99 + corridas particulares, descontando o total de promoções dos aplicativos. As despesas aparecem separadamente e não são descontadas do indicador R$/km. O resumo financeiro acompanha os filtros selecionados.</p>
 
         <div class="admin-tabela">
             <table>
@@ -231,6 +231,9 @@ body:has(> .admin-painel) {
                         <th>99 presumido</th>
                         <th>Total presumido</th>
                         <th>PIX particulares</th>
+                        <th>Promoções Uber</th>
+                        <th>Promoções 99</th>
+                        <th>Total de promoções</th>
                         <th>Faturamento bruto</th>
                         <th>PIX repassado à empresa</th>
                         <th>Despesas</th>
@@ -270,6 +273,9 @@ body:has(> .admin-painel) {
                         <td class="numero">{% if j.noventa_nove_presumido is not none %}R$ {{ "%.2f"|format(j.noventa_nove_presumido) }}{% else %}—{% endif %}</td>
                         <td class="numero">{% if j.total_presumido is not none %}R$ {{ "%.2f"|format(j.total_presumido) }}{% else %}—{% endif %}</td>
                         <td class="numero">{% if j.particulares_pix is not none %}R$ {{ "%.2f"|format(j.particulares_pix) }}{% else %}—{% endif %}</td>
+                        <td class="numero">R$ {{ "%.2f"|format(j.uber_promocao) }}</td>
+                        <td class="numero">R$ {{ "%.2f"|format(j.noventa_nove_promocao) }}</td>
+                        <td class="numero">R$ {{ "%.2f"|format(j.total_promocoes) }}</td>
                         <td class="numero">R$ {{ "%.2f"|format(j.faturamento) }}</td>
                         <td class="numero">R$ {{ "%.2f"|format(j.pix_empresa) }}</td>
                         <td class="numero">R$ {{ "%.2f"|format(j.despesas) }}</td>
@@ -297,7 +303,7 @@ body:has(> .admin-painel) {
                     </tr>
                     {% else %}
                     <tr>
-                        <td colspan="23">Nenhuma jornada encontrada com os filtros selecionados.</td>
+                        <td colspan="26">Nenhuma jornada encontrada com os filtros selecionados.</td>
                     </tr>
                     {% endfor %}
                 </tbody>
