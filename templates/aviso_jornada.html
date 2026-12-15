@@ -1,0 +1,36 @@
+{% with mensagens = get_flashed_messages(
+    with_categories=true,
+    category_filter=['jornada_iniciada', 'jornada_encerrada']
+) %}
+    {% for categoria, mensagem in mensagens %}
+        <div role="status" style="
+            background: #15803d;
+            color: white;
+            padding: 24px 16px;
+            margin: 15px auto;
+            max-width: 760px;
+            border-radius: 10px;
+            text-align: center;
+            box-sizing: border-box;
+            box-shadow: 0 3px 10px rgba(0,0,0,.15);
+        ">
+            <div style="font-size: 42px;">&#10003;</div>
+
+            <div style="
+                font-size: 24px;
+                font-weight: bold;
+                text-transform: uppercase;
+            ">
+                {{ mensagem }}
+            </div>
+
+            <p style="font-size: 16px; margin-bottom: 0; color: #ffffff;">
+                {% if categoria == 'jornada_iniciada' %}
+                    Checklist registrado. Bom trabalho!
+                {% else %}
+                    Seus registros foram salvos.
+                {% endif %}
+            </p>
+        </div>
+    {% endfor %}
+{% endwith %}

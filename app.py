@@ -2091,7 +2091,7 @@ def jornada():
                     request.form.get("descricao_avarias", "").strip(),
                     nome_foto_avaria
                 ))
-            flash("Jornada iniciada e checklist registrado.")
+            flash("Jornada iniciada com sucesso!", "jornada_iniciada")
             return redirect(url_for("login_motorista"))
 
         if acao != "encerrar":
@@ -2268,7 +2268,7 @@ def jornada():
                     "A jornada não foi encerrada: o registro não foi atualizado."
                 )
 
-        flash("Jornada encerrada e dados financeiros registrados.")
+        flash("Jornada encerrada com sucesso!", "jornada_encerrada")
         return redirect(url_for("index"))
 
     except Exception:
