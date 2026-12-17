@@ -1,0 +1,133 @@
+def consultar_saldos(db):
+    linhas = db.execute("""
+        SELECT
+            c.id,
+            c.codigo,
+            c.nome,
+            COALESCE(SUM(
+                CASE
+                    WHEN m.conta_destino_id = c.id
+                        THEN m.valor_centavos
+                    WHEN m.conta_origem_id = c.id
+                        THEN -m.valor_centavos
+                    ELSE 0
+                END
+            ), 0) AS saldo_centavos
+
+        FROM caixa_contas c
+
+        LEFT JOIN caixa_movimentacoes m
+            ON m.conta_origem_id = c.id
+            OR m.conta_destino_id = c.id
+
+        GROUP BY c.id, c.codigo, c.nome
+        ORDER BY c.id
+    """).fetchall()
+
+    return [
+        {
+            "id": linha[0],
+            "codigo": linha[1],
+            "nome": linha[2],
+            "saldo_centavos": linha[3]
+        }
+        for linha in linhas
+    ]
+
+
+def registrar_movimentacao(
+    db, *,
+    tipo,
+    valor_centavos,
+    data_movimento,
+    categoria,
+    descricao,
+    administrador_id,
+    origem=None,
+    destino=None,
+    motorista_id=None,
+    veiculo_id=None
+):
+    from datetime import date
+
+    if tipo not in ("ENTRADA", "SAIDA", "TRANSFERENCIA"):
+        raise ValueError("Tipo de movimentação inválido.")
+
+    if type(valor_centavos) is not int or valor_centavos <= 0:
+        raise ValueError("Informe um valor positivo em centavos.")
+
+    if date.fromisoformat(data_movimento).isoformat() != data_movimento:
+        raise ValueError("Data inválida.")
+
+    if not categoria.strip() or not descricao.strip():
+        raise ValueError("Categoria e descrição são obrigatórias.")
+
+    def obter_conta(codigo):
+        if codigo is None:
+            return None
+
+        conta = db.execute("""
+            SELECT id FROM caixa_contas
+            WHERE codigo = ? AND ativo = 1
+        """, (codigo,)).fetchone()
+
+        if conta is None:
+            raise ValueError("Conta inválida ou inativa.")
+
+        return conta[0]
+
+    origem_id = obter_conta(origem)
+    destino_id = obter_conta(destino)
+
+    if tipo == "ENTRADA":
+        if origem_id is not None or destino_id is None:
+            raise ValueError("Entrada exige somente conta de destino.")
+
+    elif tipo == "SAIDA":
+        if origem_id is None or destino_id is not None:
+            raise ValueError("Saída exige somente conta de origem.")
+
+    elif tipo == "TRANSFERENCIA":
+        if (
+            origem_id is None
+            or destino_id is None
+            or origem_id == destino_id
+        ):
+            raise ValueError("Informe duas contas diferentes.")
+
+    administrador = db.execute("""
+        SELECT id FROM administradores
+        WHERE id = ? AND ativo = 1
+    """, (administrador_id,)).fetchone()
+
+    if administrador is None:
+        raise ValueError("Administrador inválido ou inativo.")
+
+    cursor = db.execute("""
+        INSERT INTO caixa_movimentacoes (
+            tipo,
+            valor_centavos,
+            data_movimento,
+            categoria,
+            descricao,
+            conta_origem_id,
+            conta_destino_id,
+            administrador_id,
+            motorista_id,
+            veiculo_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        tipo,
+        valor_centavos,
+        data_movimento,
+        categoria.strip(),
+        descricao.strip(),
+        origem_id,
+        destino_id,
+        administrador_id,
+        motorista_id,
+        veiculo_id
+    ))
+
+    return cursor.lastrowid

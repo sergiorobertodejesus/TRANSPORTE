@@ -2,6 +2,7 @@
 import os
 import sqlite3
 from pathlib import Path
+from caixa_db import inicializar_caixa
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -310,6 +311,9 @@ def inicializar_banco():
                 "INSERT OR IGNORE INTO motoristas (nome) VALUES (?)",
                 (nome,)
             )
+
+        # Inicialização do módulo Back Office / Caixa.
+        inicializar_caixa(db)
 
     print(f"Banco inicializado: {DB_PATH}")
 

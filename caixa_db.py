@@ -1,0 +1,128 @@
+def inicializar_caixa(db):
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_contas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT NOT NULL UNIQUE,
+            nome TEXT NOT NULL,
+            ativo INTEGER NOT NULL DEFAULT 1
+                CHECK (ativo IN (0, 1))
+        )
+    """)
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_movimentacoes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            tipo TEXT NOT NULL CHECK (
+                tipo IN (
+                    'ENTRADA',
+                    'SAIDA',
+                    'TRANSFERENCIA',
+                    'SALDO_INICIAL',
+                    'ESTORNO'
+                )
+            ),
+
+            valor_centavos INTEGER NOT NULL CHECK (
+                typeof(valor_centavos) = 'integer'
+                AND valor_centavos > 0
+            ),
+
+            data_movimento TEXT NOT NULL,
+            criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+            categoria TEXT NOT NULL,
+            descricao TEXT NOT NULL,
+
+            conta_origem_id INTEGER,
+            conta_destino_id INTEGER,
+
+            administrador_id INTEGER NOT NULL,
+            motorista_id INTEGER,
+            veiculo_id INTEGER,
+            jornada_id INTEGER,
+            despesa_id INTEGER,
+
+            estorno_de_id INTEGER UNIQUE,
+
+            FOREIGN KEY (conta_origem_id)
+                REFERENCES caixa_contas(id),
+
+            FOREIGN KEY (conta_destino_id)
+                REFERENCES caixa_contas(id),
+
+            FOREIGN KEY (administrador_id)
+                REFERENCES administradores(id),
+
+            FOREIGN KEY (motorista_id)
+                REFERENCES motoristas(id),
+
+            FOREIGN KEY (veiculo_id)
+                REFERENCES veiculos(id),
+
+            FOREIGN KEY (jornada_id)
+                REFERENCES jornadas(id),
+
+            FOREIGN KEY (despesa_id)
+                REFERENCES despesas(id),
+
+            FOREIGN KEY (estorno_de_id)
+                REFERENCES caixa_movimentacoes(id),
+
+            CHECK (
+                conta_origem_id IS NOT NULL
+                OR conta_destino_id IS NOT NULL
+            ),
+
+            CHECK (
+                conta_origem_id IS NULL
+                OR conta_destino_id IS NULL
+                OR conta_origem_id <> conta_destino_id
+            ),
+
+            CHECK (
+                (tipo = 'ENTRADA'
+                    AND conta_origem_id IS NULL
+                    AND conta_destino_id IS NOT NULL)
+
+                OR (tipo = 'SAIDA'
+                    AND conta_origem_id IS NOT NULL
+                    AND conta_destino_id IS NULL)
+
+                OR (tipo = 'TRANSFERENCIA'
+                    AND conta_origem_id IS NOT NULL
+                    AND conta_destino_id IS NOT NULL)
+
+                OR (tipo = 'SALDO_INICIAL'
+                    AND (conta_origem_id IS NULL
+                         OR conta_destino_id IS NULL))
+
+                OR tipo = 'ESTORNO'
+            ),
+
+            CHECK (
+                (tipo = 'ESTORNO' AND estorno_de_id IS NOT NULL)
+                OR
+                (tipo <> 'ESTORNO' AND estorno_de_id IS NULL)
+            )
+        )
+    """)
+
+    db.executemany("""
+        INSERT INTO caixa_contas (codigo, nome)
+        VALUES (?, ?)
+        ON CONFLICT(codigo) DO NOTHING
+    """, [
+        ("BANCO", "Conta bancária"),
+        ("ESPECIE", "Caixa físico")
+    ])
+
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_caixa_data
+        ON caixa_movimentacoes (data_movimento)
+    """)
+
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_caixa_veiculo
+        ON caixa_movimentacoes (veiculo_id)
+    """)
