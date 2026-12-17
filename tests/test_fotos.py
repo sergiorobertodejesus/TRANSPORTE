@@ -103,8 +103,9 @@ class TestFotos(AmbienteJornadas):
         with self.cliente .session_transaction ()as sessao :
             mensagens =sessao .get ("_flashes",[])
             self .assertTrue (any (
-            "Jornada iniciada e checklist registrado"
-            in aviso for _ ,aviso in mensagens
+            "Jornada iniciada com sucesso!"
+            == aviso and categoria == "jornada_iniciada"
+              for categoria, aviso in mensagens
             ))
 
         db =self.database .conectar ()
