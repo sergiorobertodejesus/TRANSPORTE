@@ -58,6 +58,8 @@ class TestFotos(AmbienteJornadas):
         )
         conteudo_foto =imagem .getvalue ()
 
+        fotos_antes = sorted(self.modulo_app.PASTA_FOTOS.iterdir())
+
         arquivos_invalidos =(
         (b"arquivo invalido","teste.txt"),
         (b"imagem corrompida","teste.png"),
@@ -89,8 +91,8 @@ class TestFotos(AmbienteJornadas):
                     db .close ()
 
                 self .assertEqual (
-                list (self.modulo_app .PASTA_FOTOS .iterdir ()),
-                []
+                sorted(self.modulo_app.PASTA_FOTOS.iterdir()),
+                fotos_antes
                 )
 
         dados ["foto_km_inicial"]=(
@@ -103,7 +105,7 @@ class TestFotos(AmbienteJornadas):
         with self.cliente .session_transaction ()as sessao :
             mensagens =sessao .get ("_flashes",[])
             self .assertTrue (any (
-            "Jornada iniciada e checklist registrado"
+            "Jornada iniciada com sucesso!"
             in aviso for _ ,aviso in mensagens
             ))
 

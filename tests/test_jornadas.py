@@ -22,6 +22,7 @@ class TestJornadas(AmbienteJornadas):
         }
 
         dados.update({item: "sim" for item in itens})
+        dados["foto_km_inicial"] = self.foto_teste()
 
         resposta = self.cliente.post(
             "/jornada", data=dados
@@ -79,15 +80,7 @@ class TestJornadas(AmbienteJornadas):
 
         for alteracoes, mensagem in cenarios:
             with self.subTest(validacao=alteracoes):
-                dados = {
-                    "acao": "encerrar",
-                    "csrf_token": token,
-                    "km_final": "1150",
-                    "bateria_final": "50",
-                    "uber_total": "300",
-                    "recarga": "40",
-                    "avaria_final": "nao"
-                }
+                dados = self.dados_encerramento(token)
                 dados.update(alteracoes)
 
                 resposta = self.cliente.post(
@@ -131,26 +124,10 @@ class TestJornadas(AmbienteJornadas):
     def test_encerramento_valido(self):
         token = self.acessar_motorista(1)
 
-        resposta = self.cliente.post("/jornada", data={
-            "acao": "encerrar",
-            "csrf_token": token,
-            "km_final": "1150",
-            "bateria_final": "50",
-            "uber_total": "300",
-            "uber_dinheiro": "50",
-            "99_total": "200",
-            "99_dinheiro": "30",
-            "corridas_particulares": "0",
-            "particulares_dinheiro": "0",
-            "uber_pix": "0",
-            "99_pix": "0",
-            "particulares_pix": "0",
-            "pix_empresa": "0",
-            "recarga": "40",
-            "combustivel": "20",
-            "outras_despesas": "10",
-            "avaria_final": "nao"
-        })
+        resposta = self.cliente.post(
+            "/jornada",
+            data=self.dados_encerramento(token)
+        )
 
         self.assertEqual(resposta.status_code, 302)
         self.assertTrue(
@@ -234,6 +211,7 @@ class TestJornadas(AmbienteJornadas):
         }
 
         dados.update({item: "sim" for item in itens})
+        dados["foto_km_inicial"] = self.foto_teste()
 
         resposta = self.cliente.post(
             "/jornada", data=dados
