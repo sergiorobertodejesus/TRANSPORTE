@@ -72,29 +72,49 @@ class AmbienteJornadas(AmbienteFlask):
 
         return extrair_csrf(pagina.data)
 
-    def encerrar_jornada_padrao(self):
-        token = self.acessar_motorista(1)
+    @staticmethod
+    def foto_teste():
+        from io import BytesIO
+        from PIL import Image
 
-        resposta = self.cliente.post("/jornada", data={
+        foto = BytesIO()
+        Image.new("RGB", (100, 100), "white").save(foto, format="PNG")
+        foto.seek(0)
+
+        return foto, "teste.png"
+
+    def dados_encerramento(self, token):
+        return {
             "acao": "encerrar",
             "csrf_token": token,
             "km_final": "1150",
             "bateria_final": "50",
             "uber_total": "300",
+            "uber_promocao": "0",
             "uber_dinheiro": "50",
+            "uber_pix": "0",
             "99_total": "200",
+            "99_promocao": "0",
             "99_dinheiro": "30",
+            "99_pix": "0",
             "corridas_particulares": "0",
             "particulares_dinheiro": "0",
-            "uber_pix": "0",
-            "99_pix": "0",
             "particulares_pix": "0",
             "pix_empresa": "0",
             "recarga": "40",
             "combustivel": "20",
             "outras_despesas": "10",
-            "avaria_final": "nao"
-        })
+            "avaria_final": "nao",
+            "foto_km_final": self.foto_teste()
+        }
+
+    def encerrar_jornada_padrao(self):
+        token = self.acessar_motorista(1)
+
+        resposta = self.cliente.post(
+            "/jornada",
+            data=self.dados_encerramento(token)
+        )
 
         self.assertEqual(resposta.status_code, 302)
         self.assertTrue(

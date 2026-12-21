@@ -744,9 +744,17 @@ def editar_jornada_admin(jornada_id):
             ORDER BY nome
         """).fetchall()
 
+        regularizacoes_km = db.execute("""
+            SELECT r.*, a.usuario AS administrador
+            FROM km_regularizacoes r
+            JOIN administradores a ON a.id = r.administrador_id
+            WHERE r.jornada_referencia_id = ?
+        """, (jornada_id,)).fetchall()
+
         return render_template(
             "editar_jornada.html",
             jornada=registro,
+            regularizacoes_km=regularizacoes_km,
             despesas=valores_despesas,
             historico_auditoria=historico_auditoria,
             veiculos=veiculos
@@ -1989,7 +1997,7 @@ def jornada():
 
             try:
                 km = int(km_texto)
-                bateria = int(bateria_texto) if bateria_texto else None
+                bateria = int(bateria_texto)
                 if km < 0 or (bateria is not None and not 0 <= bateria <= 100):
                     raise ValueError
             except ValueError:
@@ -2012,6 +2020,8 @@ def jornada():
                 extensao_foto_inicial = validar_foto(
                     request.files.get("foto_km_inicial")
                 )
+                if not extensao_foto_inicial:
+                    raise ValueError("A foto inicial do painel é obrigatória.")
             except ValueError as erro:
                 flash(str(erro))
                 return redirect(url_for("area_motorista"))
@@ -2057,6 +2067,41 @@ def jornada():
                 if veiculo_em_uso:
                     flash("Este veículo já possui uma jornada em andamento.")
                     return redirect(url_for("area_motorista"))
+                ultima_jornada = db.execute("""
+                    SELECT id, km_final
+                    FROM jornadas
+                    WHERE veiculo_id = ?
+                      AND status = 'ENCERRADA'
+                    ORDER BY datetime(data_fim) DESC, id DESC
+                    LIMIT 1
+                """, (escala["veiculo_id"],)).fetchone()
+
+                if ultima_jornada is not None:
+                    km_anterior = ultima_jornada["km_final"]
+
+                    regularizacao = db.execute("""
+                        SELECT km_regularizado
+                        FROM km_regularizacoes
+                        WHERE veiculo_id = ?
+                          AND jornada_referencia_id = ?
+                          AND km_anterior = ?
+                    """, (
+                        escala["veiculo_id"],
+                        ultima_jornada["id"],
+                        km_anterior
+                    )).fetchone()
+
+                    if regularizacao is not None:
+                        km_anterior = regularizacao["km_regularizado"]
+
+
+                    if km_anterior is None or km != km_anterior:
+                        flash(
+                            "Quilometragem incompatível com o histórico "
+                            "do veículo. Procure a administração."
+                        )
+                        return redirect(url_for("area_motorista"))
+
                 cursor = db.execute("""
                     INSERT INTO jornadas
                     (motorista_id, veiculo_id, data_inicio, km_inicial,
@@ -2106,7 +2151,7 @@ def jornada():
 
         try:
             km_final = int(km_final_texto)
-            bateria_final = int(bateria_texto) if bateria_texto else None
+            bateria_final = int(bateria_texto)
 
             if km_final < 0:
                 raise ValueError
@@ -2120,7 +2165,7 @@ def jornada():
 
         def ler_valor(campo):
             texto = request.form.get(campo, "").strip()
-            valor = float(texto.replace(",", ".")) if texto else 0.0
+            valor = float(texto.replace(",", "."))
 
             if not __import__("math").isfinite(valor) or valor < 0:
                 raise ValueError
@@ -2155,13 +2200,15 @@ def jornada():
             combustivel = ler_valor("combustivel")
             outras_despesas = ler_valor("outras_despesas")
         except ValueError:
-            flash("Confira os valores financeiros. Use apenas números não negativos.")
+            flash("Confira os valores financeiros. Todos os campos são obrigatórios. Informe zero quando não houver valor e não utilize números negativos.")
             return redirect(url_for("area_motorista"))
 
         try:
             extensao_foto_final = validar_foto(
                 request.files.get("foto_km_final")
             )
+            if not extensao_foto_final:
+                raise ValueError("A foto final do painel é obrigatória.")
         except ValueError as erro:
             flash(str(erro))
             return redirect(url_for("area_motorista"))
@@ -2205,6 +2252,16 @@ def jornada():
 
             if km_final < aberta["km_inicial"]:
                 flash("A quilometragem final não pode ser menor que a inicial.")
+                return redirect(url_for("area_motorista"))
+
+            if (
+                km_final > aberta["km_inicial"]
+                and uber_total == 0
+                and noventa_nove_total == 0
+                and corridas_particulares == 0
+                and not observacoes
+            ):
+                flash("Justifique o deslocamento sem faturamento no campo Observações.")
                 return redirect(url_for("area_motorista"))
 
             jornada_id = aberta["id"]
@@ -2257,13 +2314,14 @@ def jornada():
                 SET data_fim = ?, km_final = ?, bateria_final = ?,
                     foto_km_final = ?, avaria_final = ?,
                     descricao_avaria_final = ?, foto_avaria_final = ?,
+                    observacoes = ?,
                     status = 'ENCERRADA'
                 WHERE id = ? AND motorista_id = ?
                   AND status = 'EM_ANDAMENTO'
             """, (
                 agora, km_final, bateria_final, nome_foto_final,
                 avaria_final, descricao_avaria_final,
-                nome_foto_avaria_final, jornada_id, motorista_id
+                nome_foto_avaria_final, observacoes, jornada_id, motorista_id
             ))
 
             if db.execute("SELECT changes()").fetchone()[0] != 1:

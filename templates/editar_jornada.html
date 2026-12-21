@@ -46,6 +46,24 @@ h1 { color:#153b50; }
 {% endif %}
 {% endwith %}
 
+
+{% if jornada.observacoes %}
+<div class="campo">
+    <label>Observações registradas pelo motorista</label>
+    <p style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ jornada.observacoes }}</p>
+</div>
+{% endif %}
+
+{% for ajuste in regularizacoes_km %}
+<div class="campo">
+    <label>Regularização administrativa de quilometragem</label>
+    <p>{{ ajuste.km_anterior }} km → {{ ajuste.km_regularizado }} km</p>
+    <p>Motivo: {{ ajuste.motivo }}</p>
+    <p>Responsável: {{ ajuste.administrador }}</p>
+    <p>Registro: {{ ajuste.criado_em }} (UTC)</p>
+</div>
+{% endfor %}
+
 <form method="POST"
       action="{{ url_for('salvar_correcao_jornada', jornada_id=jornada.id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

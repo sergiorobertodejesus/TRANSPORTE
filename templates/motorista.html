@@ -335,17 +335,17 @@
             <div class="dados">
                 <div class="campo">
                     <label for="km_inicial">Quilometragem inicial (km)</label>
-                    <input id="km_inicial" name="km_inicial" type="number" min="0" step="1">
+                    <input id="km_inicial" name="km_inicial" type="number" min="0" step="1" required>
                 </div>
 
                 <div class="campo">
                     <label for="bateria_inicial">Bateria inicial (%)</label>
-                    <input id="bateria_inicial" name="bateria_inicial" type="number" min="0" max="100">
+                    <input id="bateria_inicial" name="bateria_inicial" type="number" min="0" max="100" required>
                 </div>
 
                 <div class="campo">
                     <label for="foto_km_inicial">Foto do painel/quilometragem</label>
-                    <input id="foto_km_inicial" name="foto_km_inicial" type="file" accept="image/*" capture="environment">
+                    <input id="foto_km_inicial" name="foto_km_inicial" type="file" accept="image/*" capture="environment" required>
                 </div>
             </div>
 
@@ -362,17 +362,17 @@
             <div class="dados">
                 <div class="campo">
                     <label for="km_final">Quilometragem final (km)</label>
-                    <input id="km_final" name="km_final" type="number" min="0" step="1">
+                    <input id="km_final" name="km_final" type="number" min="0" step="1" required>
                 </div>
 
                 <div class="campo">
                     <label for="bateria_final">Bateria final (%)</label>
-                    <input id="bateria_final" name="bateria_final" type="number" min="0" max="100">
+                    <input id="bateria_final" name="bateria_final" type="number" min="0" max="100" required>
                 </div>
 
                 <div class="campo">
                     <label for="foto_km_final">Foto final do painel</label>
-                    <input id="foto_km_final" name="foto_km_final" type="file" accept="image/*" capture="environment">
+                    <input id="foto_km_final" name="foto_km_final" type="file" accept="image/*" capture="environment" required>
                 </div>
             </div>
         </section>
@@ -383,64 +383,64 @@
             <div class="dados">
                 <div class="campo">
                     <label for="uber_total">Total Uber (R$)</label>
-                    <input id="uber_total" name="uber_total" type="number" min="0" step="0.01">
+                    <input id="uber_total" name="uber_total" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="uber_promocao">Total de promoções Uber (R$)</label>
                     <input id="uber_promocao" name="uber_promocao"
-                           type="number" min="0" step="0.01" value="0">
+                           type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="uber_dinheiro">Uber recebido em dinheiro (R$)</label>
-                    <input id="uber_dinheiro" name="uber_dinheiro" type="number" min="0" step="0.01">
+                    <input id="uber_dinheiro" name="uber_dinheiro" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="uber_pix">Uber recebido em PIX (R$)</label>
-                    <input id="uber_pix" name="uber_pix" type="number" min="0" step="0.01">
+                    <input id="uber_pix" name="uber_pix" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="99_total">Total 99 (R$)</label>
-                    <input id="99_total" name="99_total" type="number" min="0" step="0.01">
+                    <input id="99_total" name="99_total" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="99_promocao">Total de promoções 99 (R$)</label>
                     <input id="99_promocao" name="99_promocao"
-                           type="number" min="0" step="0.01" value="0">
+                           type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="99_dinheiro">99 recebido em dinheiro (R$)</label>
-                    <input id="99_dinheiro" name="99_dinheiro" type="number" min="0" step="0.01">
+                    <input id="99_dinheiro" name="99_dinheiro" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="99_pix">99 recebido em PIX (R$)</label>
-                    <input id="99_pix" name="99_pix" type="number" min="0" step="0.01">
+                    <input id="99_pix" name="99_pix" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="corridas_particulares">Corridas particulares (R$)</label>
-                    <input id="corridas_particulares" name="corridas_particulares" type="number" min="0" step="0.01">
+                    <input id="corridas_particulares" name="corridas_particulares" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="particulares_dinheiro">Particulares recebidos em dinheiro (R$)</label>
-                    <input id="particulares_dinheiro" name="particulares_dinheiro" type="number" min="0" step="0.01">
+                    <input id="particulares_dinheiro" name="particulares_dinheiro" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="particulares_pix">Particulares recebidos em PIX (R$)</label>
-                    <input id="particulares_pix" name="particulares_pix" type="number" min="0" step="0.01">
+                    <input id="particulares_pix" name="particulares_pix" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="pix_empresa">PIX repassado à empresa (R$)</label>
-                    <input id="pix_empresa" name="pix_empresa" type="number" min="0" step="0.01" value="0">
+                    <input id="pix_empresa" name="pix_empresa" type="number" min="0" step="0.01" required>
                 </div>
             </div>
         </section>
@@ -451,17 +451,17 @@
             <div class="dados">
                 <div class="campo">
                     <label for="recarga">Recarga elétrica (R$)</label>
-                    <input id="recarga" name="recarga" type="number" min="0" step="0.01">
+                    <input id="recarga" name="recarga" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="combustivel">Combustível (R$)</label>
-                    <input id="combustivel" name="combustivel" type="number" min="0" step="0.01">
+                    <input id="combustivel" name="combustivel" type="number" min="0" step="0.01" required>
                 </div>
 
                 <div class="campo">
                     <label for="outras_despesas">Outras despesas (R$)</label>
-                    <input id="outras_despesas" name="outras_despesas" type="number" min="0" step="0.01">
+                    <input id="outras_despesas" name="outras_despesas" type="number" min="0" step="0.01" required>
                 </div>
             </div>
 
@@ -483,11 +483,12 @@
 
             <div class="campo">
                 <label for="observacoes">Observações</label>
+<small>Obrigatório para deslocamentos sem faturamento.</small>
                 <textarea id="observacoes" name="observacoes" rows="3"></textarea>
             </div>
 
             <div class="botoes">
-                <button type="submit" name="acao" value="encerrar" class="encerrar" formnovalidate>Encerrar Jornada</button>
+                <button type="submit" name="acao" value="encerrar" class="encerrar">Encerrar Jornada</button>
             </div>
 
         </section>

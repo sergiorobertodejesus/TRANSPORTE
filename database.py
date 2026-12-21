@@ -187,6 +187,28 @@ def inicializar_banco():
                 ADD COLUMN pix_empresa REAL NOT NULL DEFAULT 0
             """)
 
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS km_regularizacoes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                veiculo_id INTEGER NOT NULL,
+                jornada_referencia_id INTEGER NOT NULL UNIQUE,
+                km_anterior INTEGER NOT NULL CHECK(km_anterior >= 0),
+                km_regularizado INTEGER NOT NULL CHECK(km_regularizado > km_anterior),
+                motivo TEXT NOT NULL CHECK(length(trim(motivo)) > 0),
+                administrador_id INTEGER NOT NULL,
+                criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (veiculo_id) REFERENCES veiculos(id),
+                FOREIGN KEY (jornada_referencia_id) REFERENCES jornadas(id),
+                FOREIGN KEY (administrador_id) REFERENCES administradores(id)
+            )
+        """)
+
+        if "observacoes" not in colunas_jornadas:
+            db.execute("""
+                ALTER TABLE jornadas
+                ADD COLUMN observacoes TEXT NOT NULL DEFAULT ''
+            """)
+
         if "foto_km_inicial" not in colunas_jornadas:
             db.execute("""
                 ALTER TABLE jornadas
