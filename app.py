@@ -741,9 +741,17 @@ def editar_jornada_admin(jornada_id):
             ORDER BY nome
         """).fetchall()
 
+        regularizacoes_km = db.execute("""
+            SELECT r.*, a.usuario AS administrador
+            FROM km_regularizacoes r
+            JOIN administradores a ON a.id = r.administrador_id
+            WHERE r.jornada_referencia_id = ?
+        """, (jornada_id,)).fetchall()
+
         return render_template(
             "editar_jornada.html",
             jornada=registro,
+            regularizacoes_km=regularizacoes_km,
             despesas=valores_despesas,
             historico_auditoria=historico_auditoria,
             veiculos=veiculos
@@ -2057,7 +2065,7 @@ def jornada():
                     flash("Este veículo já possui uma jornada em andamento.")
                     return redirect(url_for("area_motorista"))
                 ultima_jornada = db.execute("""
-                    SELECT km_final
+                    SELECT id, km_final
                     FROM jornadas
                     WHERE veiculo_id = ?
                       AND status = 'ENCERRADA'
@@ -2067,6 +2075,22 @@ def jornada():
 
                 if ultima_jornada is not None:
                     km_anterior = ultima_jornada["km_final"]
+
+                    regularizacao = db.execute("""
+                        SELECT km_regularizado
+                        FROM km_regularizacoes
+                        WHERE veiculo_id = ?
+                          AND jornada_referencia_id = ?
+                          AND km_anterior = ?
+                    """, (
+                        escala["veiculo_id"],
+                        ultima_jornada["id"],
+                        km_anterior
+                    )).fetchone()
+
+                    if regularizacao is not None:
+                        km_anterior = regularizacao["km_regularizado"]
+
 
                     if km_anterior is None or km != km_anterior:
                         flash(
@@ -2227,6 +2251,16 @@ def jornada():
                 flash("A quilometragem final não pode ser menor que a inicial.")
                 return redirect(url_for("area_motorista"))
 
+            if (
+                km_final > aberta["km_inicial"]
+                and uber_total == 0
+                and noventa_nove_total == 0
+                and corridas_particulares == 0
+                and not observacoes
+            ):
+                flash("Justifique o deslocamento sem faturamento no campo Observações.")
+                return redirect(url_for("area_motorista"))
+
             jornada_id = aberta["id"]
 
             nome_foto_final = salvar_foto(
@@ -2277,13 +2311,14 @@ def jornada():
                 SET data_fim = ?, km_final = ?, bateria_final = ?,
                     foto_km_final = ?, avaria_final = ?,
                     descricao_avaria_final = ?, foto_avaria_final = ?,
+                    observacoes = ?,
                     status = 'ENCERRADA'
                 WHERE id = ? AND motorista_id = ?
                   AND status = 'EM_ANDAMENTO'
             """, (
                 agora, km_final, bateria_final, nome_foto_final,
                 avaria_final, descricao_avaria_final,
-                nome_foto_avaria_final, jornada_id, motorista_id
+                nome_foto_avaria_final, observacoes, jornada_id, motorista_id
             ))
 
             if db.execute("SELECT changes()").fetchone()[0] != 1:

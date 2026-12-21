@@ -105,6 +105,7 @@ class TestRegrasObrigatorias(AmbienteJornadas):
             dados[campo] = "0"
 
         dados["bateria_final"] = "0"
+        dados["observacoes"] = "Uso pessoal autorizado"
 
         resposta = self.cliente.post("/jornada", data=dados)
 
@@ -118,6 +119,7 @@ class TestRegrasObrigatorias(AmbienteJornadas):
 
             self.assertEqual(jornada["status"], "ENCERRADA")
             self.assertEqual(jornada["bateria_final"], 0)
+            self.assertEqual(jornada["observacoes"], "Uso pessoal autorizado")
             self.assertTrue(jornada["foto_km_final"])
 
     def test_foto_final_obrigatoria(self):
@@ -183,3 +185,70 @@ class TestRegrasObrigatorias(AmbienteJornadas):
 
         self.conferir_bloqueio(dados, "bateria inicial")
         self.conferir_segundo_sem_jornada()
+
+    def test_deslocamento_sem_justificativa(self):
+        token = self.acessar_motorista(1)
+        dados = self.dados_encerramento(token)
+
+        for campo in self.CAMPOS_FINANCEIROS:
+            dados[campo] = "0"
+
+        self.conferir_bloqueio(dados, "Justifique o deslocamento")
+        self.conferir_jornada_aberta()
+
+    def test_regularizacao_preserva_historico(self):
+        self.encerrar_jornada_padrao()
+
+        with closing(self.database.conectar()) as db:
+            with db:
+                jornada = db.execute(
+                    "SELECT id FROM jornadas WHERE motorista_id = ?",
+                    (self.motoristas[0],)
+                ).fetchone()
+
+                admin = db.execute("""
+                    INSERT INTO administradores
+                    (usuario, senha_hash, ativo)
+                    VALUES ('admin_regularizacao', 'hash_teste', 1)
+                """).lastrowid
+
+                db.execute("""
+                    INSERT INTO km_regularizacoes
+                    (veiculo_id, jornada_referencia_id,
+                     km_anterior, km_regularizado,
+                     motivo, administrador_id)
+                    VALUES (?, ?, 1150, 1200, ?, ?)
+                """, (
+                    self.veiculo_id, jornada["id"],
+                    "Uso pessoal autorizado", admin
+                ))
+
+        token = self.acessar_motorista(2)
+
+        self.conferir_bloqueio(
+            self.dados_inicio(token, "1150"),
+            "Quilometragem incompatível"
+        )
+
+        self.conferir_segundo_sem_jornada()
+
+        resposta = self.cliente.post(
+            "/jornada", data=self.dados_inicio(token, "1200")
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db:
+            anterior = db.execute(
+                "SELECT km_final FROM jornadas WHERE motorista_id = ?",
+                (self.motoristas[0],)
+            ).fetchone()
+
+            atual = db.execute(
+                "SELECT km_inicial, status FROM jornadas WHERE motorista_id = ?",
+                (self.motoristas[1],)
+            ).fetchone()
+
+            self.assertEqual(anterior["km_final"], 1150)
+            self.assertEqual(atual["km_inicial"], 1200)
+            self.assertEqual(atual["status"], "EM_ANDAMENTO")
