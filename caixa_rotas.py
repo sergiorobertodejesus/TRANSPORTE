@@ -16,6 +16,8 @@ from flask import (
 
 from caixa_servico import (
     consultar_saldos,
+    consultar_abertura,
+    abrir_caixa,
     consultar_movimentacoes,
     registrar_movimentacao
 )
@@ -62,6 +64,7 @@ def criar_blueprint_caixa(conectar):
     def painel():
         with closing(conectar()) as db:
             contas = consultar_saldos(db)
+            abertura = consultar_abertura(db)
 
             saldo_total = sum(
                 conta["saldo_centavos"]
@@ -72,6 +75,7 @@ def criar_blueprint_caixa(conectar):
             "caixa_painel.html",
             contas=contas,
             saldo_total=saldo_total,
+            abertura=abertura,
             formatar_reais=formatar_reais
         )
 
@@ -93,6 +97,9 @@ def criar_blueprint_caixa(conectar):
         erro = None
 
         with closing(conectar()) as db:
+
+            if request.method == "GET" and consultar_abertura(db) is None:
+                return redirect(url_for("caixa.abertura"))
 
             contas = db.execute("""
                 SELECT codigo, nome
@@ -188,6 +195,77 @@ def criar_blueprint_caixa(conectar):
             tem_proxima=len(movimentacoes) > 50,
             erro=erro,
             formatar_reais=formatar_reais
+        ), 400 if erro else 200
+
+    @bp.route("/abertura", methods=["GET", "POST"])
+    def abertura():
+
+        formulario = {
+            "data_abertura": datetime.now(
+                ZoneInfo("America/Sao_Paulo")
+            ).date().isoformat(),
+            "saldo_banco": "",
+            "saldo_especie": "",
+            "descricao": ""
+        }
+
+        erro = None
+
+        def converter_saldo(texto, permitir_negativo=False):
+            texto = texto.strip().replace(",", ".")
+
+            if not re.fullmatch(r"-?[0-9]{1,12}([.][0-9]{1,2})?", texto):
+                raise ValueError("Informe um saldo válido.")
+
+            negativo = texto.startswith("-")
+
+            if negativo and not permitir_negativo:
+                raise ValueError("O saldo físico não pode ser negativo.")
+
+            inteiro, _, fracao = texto.lstrip("-").partition(".")
+            centavos = int(inteiro) * 100 + int(fracao.ljust(2, "0"))
+
+            return -centavos if negativo else centavos
+
+        with closing(conectar()) as db:
+            if request.method == "GET" and consultar_abertura(db):
+                return redirect(url_for("caixa.painel"))
+
+            if request.method == "POST":
+                formulario = {
+                    campo: request.form.get(campo, "").strip()
+                    for campo in formulario
+                }
+
+                try:
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+
+                        abrir_caixa(
+                            db,
+                            saldo_banco_centavos=converter_saldo(
+                                formulario["saldo_banco"],
+                                permitir_negativo=True
+                            ),
+                            saldo_especie_centavos=converter_saldo(
+                                formulario["saldo_especie"]
+                            ),
+                            data_abertura=formulario["data_abertura"],
+                            descricao=formulario["descricao"],
+                            administrador_id=session["administrador_id"]
+                        )
+
+                except ValueError as exc:
+                    erro = str(exc)
+
+                else:
+                    flash("Caixa aberto com sucesso!", "caixa_sucesso")
+                    return redirect(url_for("caixa.painel"))
+
+        return render_template(
+            "caixa_abertura.html",
+            formulario=formulario,
+            erro=erro
         ), 400 if erro else 200
 
     return bp

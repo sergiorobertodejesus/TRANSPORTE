@@ -126,3 +126,26 @@ def inicializar_caixa(db):
         CREATE INDEX IF NOT EXISTS idx_caixa_veiculo
         ON caixa_movimentacoes (veiculo_id)
     """)
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_abertura (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            data_abertura TEXT NOT NULL,
+
+            saldo_banco_centavos INTEGER NOT NULL
+                CHECK (typeof(saldo_banco_centavos) = 'integer'),
+
+            saldo_especie_centavos INTEGER NOT NULL
+                CHECK (
+                    typeof(saldo_especie_centavos) = 'integer'
+                    AND saldo_especie_centavos >= 0
+                ),
+
+            descricao TEXT NOT NULL,
+            administrador_id INTEGER NOT NULL,
+            criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+            FOREIGN KEY (administrador_id)
+                REFERENCES administradores(id)
+        )
+    """)

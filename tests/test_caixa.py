@@ -4,7 +4,8 @@ import unittest
 from caixa_db import inicializar_caixa
 from caixa_servico import (
     registrar_movimentacao,
-    consultar_saldos
+    consultar_saldos,
+    abrir_caixa
 )
 
 
@@ -36,6 +37,15 @@ class TestCaixa(unittest.TestCase):
         )
 
         inicializar_caixa(self.db)
+
+        abrir_caixa(
+            self.db,
+            saldo_banco_centavos=0,
+            saldo_especie_centavos=0,
+            data_abertura="2026-12-01",
+            descricao="Abertura de teste",
+            administrador_id=1
+        )
 
     def lancar(self, tipo, valor, **contas):
         return registrar_movimentacao(
@@ -96,4 +106,55 @@ class TestCaixa(unittest.TestCase):
             self.lancar(
                 "ENTRADA", 1000,
                 destino="INEXISTENTE"
+            )
+
+    def test_abertura_duplicada(self):
+        with self.assertRaises(ValueError):
+            abrir_caixa(
+                self.db,
+                saldo_banco_centavos=50000,
+                saldo_especie_centavos=10000,
+                data_abertura="2026-12-17",
+                descricao="Nova tentativa",
+                administrador_id=1
+            )
+
+    def test_bloqueio_sem_abertura(self):
+        self.db.execute("DELETE FROM caixa_abertura")
+
+        with self.assertRaises(ValueError):
+            self.lancar("ENTRADA", 1000, destino="BANCO")
+
+    def test_abertura_banco_negativo(self):
+        self.db.execute("DELETE FROM caixa_abertura")
+
+        abrir_caixa(
+            self.db,
+            saldo_banco_centavos=-50000,
+            saldo_especie_centavos=10000,
+            data_abertura="2026-12-17",
+            descricao="Saldo bancário devedor",
+            administrador_id=1
+        )
+
+        saldos = {
+            c["codigo"]: c["saldo_centavos"]
+            for c in consultar_saldos(self.db)
+        }
+
+        self.assertEqual(saldos["BANCO"], -50000)
+        self.assertEqual(saldos["ESPECIE"], 10000)
+        self.assertEqual(sum(saldos.values()), -40000)
+
+    def test_abertura_especie_negativa(self):
+        self.db.execute("DELETE FROM caixa_abertura")
+
+        with self.assertRaises(ValueError):
+            abrir_caixa(
+                self.db,
+                saldo_banco_centavos=0,
+                saldo_especie_centavos=-10000,
+                data_abertura="2026-12-17",
+                descricao="Caixa negativo",
+                administrador_id=1
             )

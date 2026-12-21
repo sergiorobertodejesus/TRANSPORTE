@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Abertura do Caixa - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f1f5f9;
+            color: #153b50;
+            font-family: Arial, sans-serif;
+        }
+        main {
+            max-width: 650px;
+            margin: 24px auto;
+            padding: 24px;
+            background: white;
+            border-radius: 12px;
+        }
+        label {
+            display: block;
+            font-weight: bold;
+            margin: 20px 0 8px;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+        button {
+            width: 100%;
+            background: #153b50;
+            color: white;
+            border: 0;
+            padding: 14px;
+            margin-top: 24px;
+            font-size: 16px;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+        .aviso {
+            background: #fef3c7;
+            padding: 16px;
+            border-radius: 8px;
+            color: #92400e;
+        }
+        .erro { color: #b91c1c; }
+    </style>
+</head>
+
+<body>
+<main>
+    <a href="{{ url_for('caixa.painel') }}">Voltar ao caixa</a>
+
+    <h1>Abertura do Caixa</h1>
+
+    <p class="aviso">
+        Informe os saldos reais disponíveis na data de abertura.
+        Esta operação só poderá ser realizada uma vez.
+    </p>
+
+    {% if erro %}
+        <p class="erro">{{ erro }}</p>
+    {% endif %}
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <label for="data_abertura">Data da abertura</label>
+        <input type="date" id="data_abertura" name="data_abertura"
+               value="{{ formulario.data_abertura }}" required>
+
+        <label for="saldo_banco">Saldo bancário (R$)</label>
+        <input type="text" inputmode="decimal"
+               id="saldo_banco" name="saldo_banco"
+               value="{{ formulario.saldo_banco }}"
+               placeholder="Ex.: 1500,00" required>
+        <small>Informe um valor negativo se a conta estiver devedora.</small>
+
+        <label for="saldo_especie">Saldo em dinheiro (R$)</label>
+        <input type="text" inputmode="decimal"
+               id="saldo_especie" name="saldo_especie"
+               value="{{ formulario.saldo_especie }}"
+               placeholder="Ex.: 300,00" required>
+
+        <label for="descricao">Descrição da abertura</label>
+        <textarea id="descricao" name="descricao"
+                  maxlength="250" rows="3"
+                  required>{{ formulario.descricao }}</textarea>
+
+        <button type="submit"
+                onclick="return confirm('Confirma os saldos informados?')">
+            Confirmar abertura do Caixa
+        </button>
+    </form>
+</main>
+</body>
+</html>

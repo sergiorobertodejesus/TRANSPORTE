@@ -1,7 +1,7 @@
 from contextlib import closing
 
 from ambiente_flask import AmbienteFlask, extrair_csrf
-from caixa_servico import consultar_saldos
+from caixa_servico import consultar_saldos, abrir_caixa
 
 
 class TestCaixaRotas(AmbienteFlask):
@@ -16,6 +16,15 @@ class TestCaixaRotas(AmbienteFlask):
                     (usuario, senha_hash, ativo)
                     VALUES ('admin_caixa_teste', 'hash_teste', 1)
                 """).lastrowid
+
+                abrir_caixa(
+                    db,
+                    saldo_banco_centavos=0,
+                    saldo_especie_centavos=0,
+                    data_abertura="2026-12-01",
+                    descricao="Abertura de teste",
+                    administrador_id=self.admin_id
+                )
 
     def acessar_caixa(self):
         with self.cliente.session_transaction() as sessao:

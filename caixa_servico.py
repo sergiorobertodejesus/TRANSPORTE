@@ -59,6 +59,14 @@ def registrar_movimentacao(
     if date.fromisoformat(data_movimento).isoformat() != data_movimento:
         raise ValueError("Data inválida.")
 
+    abertura = consultar_abertura(db)
+
+    if abertura is None:
+        raise ValueError("Realize a abertura do caixa primeiro.")
+
+    if data_movimento < abertura["data_abertura"]:
+        raise ValueError("Não é permitido lançar antes da abertura do caixa.")
+
     if not categoria.strip() or not descricao.strip():
         raise ValueError("Categoria e descrição são obrigatórias.")
 
@@ -222,3 +230,111 @@ def consultar_movimentacoes(
         dict(zip(colunas, linha))
         for linha in cursor.fetchall()
     ]
+
+
+def consultar_abertura(db):
+    cursor = db.execute("""
+        SELECT * FROM caixa_abertura WHERE id = 1
+    """)
+
+    linha = cursor.fetchone()
+
+    if linha is None:
+        return None
+
+    colunas = [coluna[0] for coluna in cursor.description]
+    return dict(zip(colunas, linha))
+
+
+def abrir_caixa(
+    db, *,
+    saldo_banco_centavos,
+    saldo_especie_centavos,
+    data_abertura,
+    descricao,
+    administrador_id
+):
+    from datetime import date
+
+    if consultar_abertura(db) is not None:
+        raise ValueError("O caixa já foi aberto.")
+
+    if db.execute("""
+        SELECT COUNT(*) FROM caixa_movimentacoes
+    """).fetchone()[0]:
+        raise ValueError("Existem movimentações anteriores à abertura.")
+
+    if type(saldo_banco_centavos) is not int:
+        raise ValueError("Saldo bancário inválido.")
+
+    if type(saldo_especie_centavos) is not int or saldo_especie_centavos < 0:
+        raise ValueError("O caixa físico não aceita saldo negativo.")
+
+    if max(abs(saldo_banco_centavos), saldo_especie_centavos) > 99999999999999:
+        raise ValueError("Saldo acima do limite permitido.")
+
+    if date.fromisoformat(data_abertura).isoformat() != data_abertura:
+        raise ValueError("Data de abertura inválida.")
+
+    if not descricao.strip() or len(descricao) > 250:
+        raise ValueError("Informe a descrição da abertura.")
+
+    admin = db.execute("""
+        SELECT id FROM administradores
+        WHERE id = ? AND ativo = 1
+    """, (administrador_id,)).fetchone()
+
+    if admin is None:
+        raise ValueError("Administrador inválido.")
+
+    contas = {
+        linha[0]: linha[1]
+        for linha in db.execute("""
+            SELECT codigo, id FROM caixa_contas
+            WHERE ativo = 1
+        """)
+    }
+
+    if not {"BANCO", "ESPECIE"}.issubset(contas):
+        raise ValueError("Contas obrigatórias não encontradas.")
+
+    db.execute("""
+        INSERT INTO caixa_abertura (
+            id, data_abertura, saldo_banco_centavos,
+            saldo_especie_centavos, descricao, administrador_id
+        )
+        VALUES (1, ?, ?, ?, ?, ?)
+    """, (
+        data_abertura,
+        saldo_banco_centavos,
+        saldo_especie_centavos,
+        descricao.strip(),
+        administrador_id
+    ))
+
+    for codigo, saldo in (
+        ("BANCO", saldo_banco_centavos),
+        ("ESPECIE", saldo_especie_centavos)
+    ):
+        if saldo == 0:
+            continue
+
+        origem = contas[codigo] if saldo < 0 else None
+        destino = contas[codigo] if saldo > 0 else None
+
+        db.execute("""
+            INSERT INTO caixa_movimentacoes (
+                tipo, valor_centavos, data_movimento,
+                categoria, descricao,
+                conta_origem_id, conta_destino_id,
+                administrador_id
+            )
+            VALUES ('SALDO_INICIAL', ?, ?, 'ABERTURA', ?, ?, ?, ?)
+        """, (
+            abs(saldo),
+            data_abertura,
+            descricao.strip(),
+            origem,
+            destino,
+            administrador_id
+        ))
