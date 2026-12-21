@@ -131,3 +131,94 @@ def registrar_movimentacao(
     ))
 
     return cursor.lastrowid
+
+
+def consultar_movimentacoes(
+    db, *,
+    inicio=None,
+    fim=None,
+    tipo=None,
+    conta=None,
+    limite=51,
+    deslocamento=0
+):
+    from datetime import date
+
+    for valor in (inicio, fim):
+        if valor and date.fromisoformat(valor).isoformat() != valor:
+            raise ValueError("Data inválida.")
+
+    if inicio and fim and inicio > fim:
+        raise ValueError("A data inicial não pode superar a final.")
+
+    if tipo and tipo not in (
+        "ENTRADA", "SAIDA", "TRANSFERENCIA",
+        "SALDO_INICIAL", "ESTORNO"
+    ):
+        raise ValueError("Tipo de movimentação inválido.")
+
+    if type(limite) is not int or not 1 <= limite <= 101:
+        raise ValueError("Limite inválido.")
+
+    if type(deslocamento) is not int or not 0 <= deslocamento <= 5000000:
+        raise ValueError("Página inválida.")
+
+    filtros = []
+    parametros = []
+
+    if inicio:
+        filtros.append("m.data_movimento >= ?")
+        parametros.append(inicio)
+
+    if fim:
+        filtros.append("m.data_movimento <= ?")
+        parametros.append(fim)
+
+    if tipo:
+        filtros.append("m.tipo = ?")
+        parametros.append(tipo)
+
+    if conta:
+        filtros.append("(origem.codigo = ? OR destino.codigo = ?)")
+        parametros.extend((conta, conta))
+
+    condicao = ""
+    if filtros:
+        condicao = "WHERE " + " AND ".join(filtros)
+
+    cursor = db.execute(f"""
+        SELECT
+            m.id,
+            m.tipo,
+            m.data_movimento,
+            m.valor_centavos,
+            m.categoria,
+            m.descricao,
+            origem.nome AS origem,
+            destino.nome AS destino,
+            a.usuario AS administrador
+
+        FROM caixa_movimentacoes m
+
+        LEFT JOIN caixa_contas origem
+            ON origem.id = m.conta_origem_id
+
+        LEFT JOIN caixa_contas destino
+            ON destino.id = m.conta_destino_id
+
+        JOIN administradores a
+            ON a.id = m.administrador_id
+
+        {condicao}
+
+        ORDER BY m.data_movimento DESC, m.id DESC
+
+        LIMIT ? OFFSET ?
+    """, (*parametros, limite, deslocamento))
+
+    colunas = [coluna[0] for coluna in cursor.description]
+
+    return [
+        dict(zip(colunas, linha))
+        for linha in cursor.fetchall()
+    ]

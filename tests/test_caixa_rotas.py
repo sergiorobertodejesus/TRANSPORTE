@@ -154,3 +154,118 @@ class TestCaixaRotas(AmbienteFlask):
 
                 self.assertEqual(resposta.status_code, 400)
                 self.conferir_total(0)
+
+    def test_extrato_protegido(self):
+        resposta = self.cliente.get("/caixa/extrato")
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("login_admin", resposta.headers["Location"])
+
+    def test_extrato_filtros(self):
+        from caixa_servico import registrar_movimentacao
+
+        self.acessar_caixa()
+
+        operacoes = [
+            ("ENTRADA", "2026-12-20", None, "BANCO", "EXTRATO_ENTRADA"),
+            ("TRANSFERENCIA", "2026-12-21", "BANCO", "ESPECIE", "EXTRATO_TRANSFERENCIA"),
+            ("SAIDA", "2026-12-22", "ESPECIE", None, "EXTRATO_SAIDA")
+        ]
+
+        with closing(self.database.conectar()) as db:
+            with db:
+                for tipo, data, origem, destino, descricao in operacoes:
+                    registrar_movimentacao(
+                        db,
+                        tipo=tipo,
+                        data_movimento=data,
+                        valor_centavos=10000,
+                        categoria="Teste",
+                        descricao=descricao,
+                        administrador_id=self.admin_id,
+                        origem=origem,
+                        destino=destino
+                    )
+
+        pagina = self.cliente.get("/caixa/extrato")
+        self.assertEqual(pagina.status_code, 200)
+
+        for _, _, _, _, descricao in operacoes:
+            self.assertIn(descricao.encode(), pagina.data)
+
+        pagina = self.cliente.get(
+            "/caixa/extrato", query_string={"tipo": "SAIDA"}
+        )
+
+        self.assertIn(b"EXTRATO_SAIDA", pagina.data)
+        self.assertNotIn(b"EXTRATO_ENTRADA", pagina.data)
+
+        pagina = self.cliente.get(
+            "/caixa/extrato", query_string={"conta": "BANCO"}
+        )
+
+        self.assertIn(b"EXTRATO_ENTRADA", pagina.data)
+        self.assertIn(b"EXTRATO_TRANSFERENCIA", pagina.data)
+        self.assertNotIn(b"EXTRATO_SAIDA", pagina.data)
+
+        pagina = self.cliente.get(
+            "/caixa/extrato",
+            query_string={
+                "inicio": "2026-12-20",
+                "fim": "2026-12-21"
+            }
+        )
+
+        self.assertIn(b"EXTRATO_ENTRADA", pagina.data)
+        self.assertIn(b"EXTRATO_TRANSFERENCIA", pagina.data)
+        self.assertNotIn(b"EXTRATO_SAIDA", pagina.data)
+
+        self.conferir_total(3)
+
+    def test_extrato_periodo_invalido(self):
+        self.acessar_caixa()
+
+        pagina = self.cliente.get(
+            "/caixa/extrato",
+            query_string={
+                "inicio": "2026-12-22",
+                "fim": "2026-12-20"
+            }
+        )
+
+        self.assertEqual(pagina.status_code, 400)
+
+    def test_extrato_paginacao(self):
+        from caixa_servico import registrar_movimentacao
+
+        self.acessar_caixa()
+
+        with closing(self.database.conectar()) as db:
+            with db:
+                for numero in range(1, 52):
+                    registrar_movimentacao(
+                        db,
+                        tipo="ENTRADA",
+                        data_movimento="2026-12-21",
+                        valor_centavos=100,
+                        categoria="Teste",
+                        descricao=f"REGISTRO_PAGINADO_{numero:03d}",
+                        administrador_id=self.admin_id,
+                        destino="BANCO"
+                    )
+
+        primeira = self.cliente.get("/caixa/extrato")
+
+        self.assertEqual(primeira.status_code, 200)
+        self.assertIn(b"REGISTRO_PAGINADO_051", primeira.data)
+        self.assertNotIn(b"REGISTRO_PAGINADO_001", primeira.data)
+
+        segunda = self.cliente.get(
+            "/caixa/extrato", query_string={"pagina": 2}
+        )
+
+        self.assertEqual(segunda.status_code, 200)
+        self.assertIn(b"REGISTRO_PAGINADO_001", segunda.data)
+        self.assertNotIn(b"REGISTRO_PAGINADO_051", segunda.data)
+
+        self.conferir_total(51)

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Extrato financeiro - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #153b50;
+        }
+        main {
+            max-width: 1200px;
+            margin: 20px auto;
+            padding: 20px;
+        }
+        form, .tabela {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        form {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: end;
+        }
+        label { display: block; margin-bottom: 5px; }
+        input, select {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+        .botao {
+            display: inline-block;
+            background: #153b50;
+            color: white;
+            padding: 12px 16px;
+            border: 0;
+            border-radius: 8px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .tabela { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td {
+            text-align: left;
+            padding: 12px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th { background: #153b50; color: white; }
+        .entrada { color: #166534; }
+        .saida { color: #b91c1c; }
+        .valor { font-weight: bold; white-space: nowrap; }
+        .erro { color: #b91c1c; }
+        .paginas { display: flex; gap: 16px; align-items: center; }
+    </style>
+</head>
+
+<body>
+<main>
+    <a class="botao" href="{{ url_for('caixa.painel') }}">
+        Voltar ao caixa
+    </a>
+
+    <h1>Extrato financeiro</h1>
+
+    {% if erro %}
+        <p class="erro">{{ erro }}</p>
+    {% endif %}
+
+    {% set tipos = {
+        'ENTRADA': 'Entrada',
+        'SAIDA': 'Saída',
+        'TRANSFERENCIA': 'Transferência',
+        'SALDO_INICIAL': 'Saldo inicial',
+        'ESTORNO': 'Estorno'
+    } %}
+
+    <form method="GET">
+        <div>
+            <label for="inicio">Data inicial</label>
+            <input type="date" name="inicio" id="inicio"
+                   value="{{ filtros.inicio }}">
+        </div>
+
+        <div>
+            <label for="fim">Data final</label>
+            <input type="date" name="fim" id="fim"
+                   value="{{ filtros.fim }}">
+        </div>
+
+        <div>
+            <label for="tipo">Tipo</label>
+            <select name="tipo" id="tipo">
+                <option value="">Todos</option>
+                {% for codigo, nome in tipos.items() %}
+                    <option value="{{ codigo }}"
+                        {% if filtros.tipo == codigo %}selected{% endif %}>
+                        {{ nome }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div>
+            <label for="conta">Conta</label>
+            <select name="conta" id="conta">
+                <option value="">Todas</option>
+                {% for conta in contas %}
+                    <option value="{{ conta.codigo }}"
+                        {% if filtros.conta == conta.codigo %}selected{% endif %}>
+                        {{ conta.nome }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button class="botao" type="submit">Filtrar</button>
+        <a href="{{ url_for('caixa.extrato') }}">Limpar filtros</a>
+    </form>
+
+    <section class="tabela">
+        <table>
+            <thead>
+                <tr>
+                    <th>Data</th>
+                    <th>Tipo</th>
+                    <th>Categoria / descrição</th>
+                    <th>Origem</th>
+                    <th>Destino</th>
+                    <th>Valor</th>
+                    <th>Responsável</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for m in movimentacoes %}
+                <tr>
+                    <td>{{ m.data_movimento[8:10] }}/{{ m.data_movimento[5:7] }}/{{ m.data_movimento[0:4] }}</td>
+                    <td class="{{ m.tipo.lower() }}">
+                        {{ tipos[m.tipo] }}
+                    </td>
+                    <td>
+                        <strong>{{ m.categoria }}</strong><br>
+                        {{ m.descricao }}
+                    </td>
+                    <td>{{ m.origem or '—' }}</td>
+                    <td>{{ m.destino or '—' }}</td>
+                    <td class="valor {{ m.tipo.lower() }}">
+                        {{ formatar_reais(m.valor_centavos) }}
+                    </td>
+                    <td>{{ m.administrador }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7">Nenhuma movimentação encontrada.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+
+    <section class="paginas">
+        {% if pagina > 1 %}
+        <a class="botao" href="{{ url_for('caixa.extrato',
+            pagina=pagina-1, inicio=filtros.inicio,
+            fim=filtros.fim, tipo=filtros.tipo, conta=filtros.conta) }}">
+            Anterior
+        </a>
+        {% endif %}
+
+        <span>Página {{ pagina }}</span>
+
+        {% if tem_proxima %}
+        <a class="botao" href="{{ url_for('caixa.extrato',
+            pagina=pagina+1, inicio=filtros.inicio,
+            fim=filtros.fim, tipo=filtros.tipo, conta=filtros.conta) }}">
+            Próxima
+        </a>
+        {% endif %}
+    </section>
+
+</main>
+</body>
+</html>

@@ -16,6 +16,7 @@ from flask import (
 
 from caixa_servico import (
     consultar_saldos,
+    consultar_movimentacoes,
     registrar_movimentacao
 )
 
@@ -147,6 +148,46 @@ def criar_blueprint_caixa(conectar):
             contas=contas,
             formulario=formulario,
             erro=erro
+        ), 400 if erro else 200
+
+    @bp.route("/extrato", methods=["GET"])
+    def extrato():
+        filtros = {
+            campo: request.args.get(campo, "").strip()
+            for campo in ("inicio", "fim", "tipo", "conta")
+        }
+
+        pagina = request.args.get("pagina", 1, type=int)
+        pagina = max(1, min(pagina, 100000))
+        erro = None
+
+        with closing(conectar()) as db:
+            contas = db.execute("""
+                SELECT codigo, nome
+                FROM caixa_contas
+                ORDER BY id
+            """).fetchall()
+
+            try:
+                movimentacoes = consultar_movimentacoes(
+                    db,
+                    **filtros,
+                    limite=51,
+                    deslocamento=(pagina - 1) * 50
+                )
+            except ValueError:
+                movimentacoes = []
+                erro = "Confira as datas e os filtros informados."
+
+        return render_template(
+            "caixa_extrato.html",
+            movimentacoes=movimentacoes[:50],
+            filtros=filtros,
+            contas=contas,
+            pagina=pagina,
+            tem_proxima=len(movimentacoes) > 50,
+            erro=erro,
+            formatar_reais=formatar_reais
         ), 400 if erro else 200
 
     return bp
