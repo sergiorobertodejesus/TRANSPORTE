@@ -1,14 +1,23 @@
+import re
+
 from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from flask import (
     Blueprint,
+    flash,
     redirect,
     render_template,
+    request,
     session,
     url_for
 )
 
-from caixa_servico import consultar_saldos
+from caixa_servico import (
+    consultar_saldos,
+    registrar_movimentacao
+)
 
 
 def formatar_reais(centavos):
@@ -17,6 +26,22 @@ def formatar_reais(centavos):
     inteiro = f"{inteiro:,}".replace(",", ".")
 
     return f"{sinal}R$ {inteiro},{fracao:02d}"
+
+
+def converter_centavos(valor):
+    valor = valor.strip().replace(",", ".")
+
+    if not re.fullmatch(r"[0-9]{1,12}(\.[0-9]{1,2})?", valor):
+        raise ValueError("Informe um valor monetário válido.")
+
+    inteiro, _, fracao = valor.partition(".")
+
+    centavos = int(inteiro) * 100 + int(fracao.ljust(2, "0"))
+
+    if centavos <= 0:
+        raise ValueError("O valor deve ser maior que zero.")
+
+    return centavos
 
 
 def criar_blueprint_caixa(conectar):
@@ -48,5 +73,80 @@ def criar_blueprint_caixa(conectar):
             saldo_total=saldo_total,
             formatar_reais=formatar_reais
         )
+
+    @bp.route("/movimentacoes/nova", methods=["GET", "POST"])
+    def nova_movimentacao():
+
+        formulario = {
+            "tipo": "ENTRADA",
+            "data_movimento": datetime.now(
+                ZoneInfo("America/Sao_Paulo")
+            ).date().isoformat(),
+            "valor": "",
+            "categoria": "",
+            "descricao": "",
+            "origem": "",
+            "destino": ""
+        }
+
+        erro = None
+
+        with closing(conectar()) as db:
+
+            contas = db.execute("""
+                SELECT codigo, nome
+                FROM caixa_contas
+                WHERE ativo = 1
+                ORDER BY id
+            """).fetchall()
+
+            if request.method == "POST":
+
+                formulario = {
+                    campo: request.form.get(campo, "").strip()
+                    for campo in formulario
+                }
+
+                try:
+                    if len(formulario["categoria"]) > 80:
+                        raise ValueError("Categoria muito longa.")
+
+                    if len(formulario["descricao"]) > 250:
+                        raise ValueError("Descrição muito longa.")
+
+                    valor_centavos = converter_centavos(
+                        formulario["valor"]
+                    )
+
+                    with db:
+                        registrar_movimentacao(
+                            db,
+                            tipo=formulario["tipo"],
+                            valor_centavos=valor_centavos,
+                            data_movimento=formulario["data_movimento"],
+                            categoria=formulario["categoria"],
+                            descricao=formulario["descricao"],
+                            administrador_id=session["administrador_id"],
+                            origem=formulario["origem"] or None,
+                            destino=formulario["destino"] or None
+                        )
+
+                except ValueError as exc:
+                    erro = str(exc)
+
+                else:
+                    flash(
+                        "Movimentação registrada com sucesso!",
+                        "caixa_sucesso"
+                    )
+
+                    return redirect(url_for("caixa.painel"))
+
+        return render_template(
+            "caixa_movimentacao.html",
+            contas=contas,
+            formulario=formulario,
+            erro=erro
+        ), 400 if erro else 200
 
     return bp

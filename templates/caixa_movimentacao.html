@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Nova movimentação - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #f1f5f9;
+            color: #153b50;
+            font-family: Arial, sans-serif;
+        }
+
+        main {
+            max-width: 650px;
+            margin: 24px auto;
+            padding: 24px;
+            background: white;
+            border-radius: 12px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin: 16px 0 8px;
+        }
+
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            font-size: 16px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 24px;
+            padding: 14px;
+            background: #153b50;
+            color: white;
+            border: 0;
+            border-radius: 8px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        .erro {
+            padding: 12px;
+            background: #fee2e2;
+            color: #991b1b;
+            border-radius: 8px;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+    <a href="{{ url_for('caixa.painel') }}">Voltar ao caixa</a>
+
+    <h1>Nova movimentação</h1>
+
+    {% if erro %}
+        <p class="erro">{{ erro }}</p>
+    {% endif %}
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <label for="tipo">Tipo de movimentação</label>
+        <select name="tipo" id="tipo" required>
+            {% for codigo, nome in [
+                ('ENTRADA', 'Entrada'),
+                ('SAIDA', 'Saída'),
+                ('TRANSFERENCIA', 'Transferência')
+            ] %}
+                <option value="{{ codigo }}"
+                    {% if formulario.tipo == codigo %}selected{% endif %}>
+                    {{ nome }}
+                </option>
+            {% endfor %}
+        </select>
+
+        {% for campo, titulo in [
+            ('origem', 'Conta de origem'),
+            ('destino', 'Conta de destino')
+        ] %}
+        <div id="grupo-{{ campo }}">
+            <label for="{{ campo }}">{{ titulo }}</label>
+            <select name="{{ campo }}" id="{{ campo }}">
+                <option value="">Selecione</option>
+                {% for conta in contas %}
+                    <option value="{{ conta.codigo }}"
+                        {% if formulario[campo] == conta.codigo %}selected{% endif %}>
+                        {{ conta.nome }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+        {% endfor %}
+
+        <label for="data_movimento">Data</label>
+        <input type="date" id="data_movimento"
+               name="data_movimento"
+               value="{{ formulario.data_movimento }}" required>
+
+        <label for="valor">Valor (R$)</label>
+        <input type="text" id="valor" name="valor"
+               inputmode="decimal" placeholder="150,00"
+               value="{{ formulario.valor }}" required>
+
+        <label for="categoria">Categoria</label>
+        <input type="text" id="categoria" name="categoria"
+               maxlength="80" value="{{ formulario.categoria }}"
+               placeholder="Ex.: Manutenção" required>
+
+        <label for="descricao">Descrição</label>
+        <textarea id="descricao" name="descricao"
+                  maxlength="250" rows="3"
+                  required>{{ formulario.descricao }}</textarea>
+
+        <button type="submit">Registrar movimentação</button>
+    </form>
+</main>
+
+<script>
+    function atualizarContas() {
+        const tipo = document.getElementById("tipo").value;
+
+        for (const [campo, ativo] of [
+            ["origem", tipo !== "ENTRADA"],
+            ["destino", tipo !== "SAIDA"]
+        ]) {
+            const select = document.getElementById(campo);
+
+            document.getElementById("grupo-" + campo).hidden = !ativo;
+
+            select.disabled = !ativo;
+            select.required = ativo;
+
+            if (!ativo) select.value = "";
+        }
+    }
+
+    document.getElementById("tipo")
+        .addEventListener("change", atualizarContas);
+
+    atualizarContas();
+</script>
+</body>
+</html>

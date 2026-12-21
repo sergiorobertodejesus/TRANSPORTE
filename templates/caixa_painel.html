@@ -85,6 +85,22 @@
         </a>
     </header>
 
+
+    {% for mensagem in get_flashed_messages(
+        category_filter=['caixa_sucesso']
+    ) %}
+        <p style="background:#dcfce7;color:#166534;padding:16px;border-radius:8px;">
+            {{ mensagem }}
+        </p>
+    {% endfor %}
+
+    <p>
+        <a class="botao"
+           href="{{ url_for('caixa.nova_movimentacao') }}">
+            + Nova movimentação
+        </a>
+    </p>
+
     <section class="total">
         <h2>Saldo consolidado registrado</h2>
         <div class="valor">
