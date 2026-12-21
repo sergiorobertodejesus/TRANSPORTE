@@ -93,6 +93,9 @@ body:has(> .admin-painel) {
                 <h1>ER TRANSPORTE</h1>
                 <p>Painel Administrativo — Olá, {{ usuario }}.</p>
             </div>
+            <a class="admin-botao" href="{{ url_for('caixa.painel') }}">
+                Back Office / Caixa
+            </a>
             <form method="POST" action="{{ url_for('sair_admin') }}" style="display: inline;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="admin-sair">Sair</button>

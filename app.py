@@ -1,6 +1,7 @@
 import os
 
 from flask_wtf.csrf import CSRFProtect
+from caixa_rotas import criar_blueprint_caixa
 
 from flask import (
     Flask, render_template, request,
@@ -114,6 +115,8 @@ arquivo_chave = Path(__file__).resolve().parent / ".flask_secret_key"
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or arquivo_chave.read_text(encoding="utf-8").strip()
 
 csrf = CSRFProtect(app)
+
+app.register_blueprint(criar_blueprint_caixa(conectar))
 
 
 @app.before_request
