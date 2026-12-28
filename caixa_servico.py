@@ -449,3 +449,261 @@ def registrar_estorno(
     ))
 
     return cursor.lastrowid
+
+
+def consultar_conciliacao(db, *, inicio, fim):
+    from datetime import date
+
+    for valor in (inicio, fim):
+        if date.fromisoformat(valor).isoformat() != valor:
+            raise ValueError("Data inválida.")
+
+    if inicio > fim:
+        raise ValueError("O início não pode superar o fim.")
+
+    abertura = consultar_abertura(db)
+
+    if abertura is None:
+        raise ValueError("O caixa ainda não foi aberto.")
+
+    if inicio < abertura["data_abertura"]:
+        raise ValueError(
+            "O período não pode começar antes da abertura."
+        )
+
+    linhas = db.execute("""
+        SELECT
+            c.id,
+            c.codigo,
+            c.nome,
+
+            COALESCE(SUM(
+                CASE
+                    WHEN m.data_movimento < ?
+                         OR m.tipo = 'SALDO_INICIAL'
+                    THEN
+                        CASE
+                            WHEN m.conta_destino_id = c.id
+                                THEN m.valor_centavos
+                            WHEN m.conta_origem_id = c.id
+                                THEN -m.valor_centavos
+                            ELSE 0
+                        END
+                    ELSE 0
+                END
+            ), 0) AS saldo_inicial,
+
+            COALESCE(SUM(
+                CASE
+                    WHEN m.data_movimento >= ?
+                         AND m.tipo <> 'SALDO_INICIAL'
+                         AND m.conta_destino_id = c.id
+                    THEN m.valor_centavos
+                    ELSE 0
+                END
+            ), 0) AS creditos,
+
+            COALESCE(SUM(
+                CASE
+                    WHEN m.data_movimento >= ?
+                         AND m.tipo <> 'SALDO_INICIAL'
+                         AND m.conta_origem_id = c.id
+                    THEN m.valor_centavos
+                    ELSE 0
+                END
+            ), 0) AS debitos
+
+        FROM caixa_contas c
+
+        LEFT JOIN caixa_movimentacoes m
+            ON (
+                m.conta_origem_id = c.id
+                OR m.conta_destino_id = c.id
+            )
+            AND m.data_movimento <= ?
+
+        GROUP BY c.id, c.codigo, c.nome
+
+        ORDER BY c.id
+    """, (inicio, inicio, inicio, fim)).fetchall()
+
+    return [
+        {
+            "id": linha[0],
+            "codigo": linha[1],
+            "nome": linha[2],
+            "saldo_inicial_centavos": linha[3],
+            "creditos_centavos": linha[4],
+            "debitos_centavos": linha[5],
+            "saldo_calculado_centavos": (
+                linha[3] + linha[4] - linha[5]
+            )
+        }
+        for linha in linhas
+    ]
+
+
+def registrar_fechamento(
+    db, *,
+    inicio,
+    fim,
+    saldos_conferidos,
+    administrador_id,
+    justificativa=""
+):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    hoje = datetime.now(
+        ZoneInfo("America/Sao_Paulo")
+    ).date().isoformat()
+
+    if fim > hoje:
+        raise ValueError("Não é permitido fechar um período futuro.")
+
+    if not isinstance(justificativa, str):
+        raise ValueError("Justificativa inválida.")
+
+    justificativa = justificativa.strip()
+
+    if len(justificativa) > 250:
+        raise ValueError("Justificativa muito longa.")
+
+    if not db.in_transaction:
+        db.execute("BEGIN IMMEDIATE")
+
+    contas = consultar_conciliacao(
+        db, inicio=inicio, fim=fim
+    )
+
+    administrador = db.execute("""
+        SELECT id FROM administradores
+        WHERE id = ? AND ativo = 1
+    """, (administrador_id,)).fetchone()
+
+    if administrador is None:
+        raise ValueError("Administrador inválido ou inativo.")
+
+    if (
+        not isinstance(saldos_conferidos, dict)
+        or set(saldos_conferidos) != {
+            conta["codigo"] for conta in contas
+        }
+    ):
+        raise ValueError("Informe os saldos de todas as contas.")
+
+    tem_divergencia = False
+
+    for conta in contas:
+        saldo = saldos_conferidos[conta["codigo"]]
+
+        if type(saldo) is not int:
+            raise ValueError("Informe valores válidos em centavos.")
+
+        if conta["codigo"] == "ESPECIE" and saldo < 0:
+            raise ValueError("O caixa físico não pode ser negativo.")
+
+        if saldo != conta["saldo_calculado_centavos"]:
+            tem_divergencia = True
+
+    versao = db.execute("""
+        SELECT COALESCE(MAX(versao), 0) + 1
+        FROM caixa_fechamentos
+        WHERE data_inicio = ? AND data_fim = ?
+    """, (inicio, fim)).fetchone()[0]
+
+    if (tem_divergencia or versao > 1) and not justificativa:
+        raise ValueError(
+            "Informe uma justificativa para divergência ou revisão."
+        )
+
+    ultimo_movimento = db.execute("""
+        SELECT COALESCE(MAX(id), 0)
+        FROM caixa_movimentacoes
+    """).fetchone()[0]
+
+    cursor = db.execute("""
+        INSERT INTO caixa_fechamentos (
+            data_inicio,
+            data_fim,
+            versao,
+            administrador_id,
+            justificativa,
+            ultimo_movimento_id
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+    """, (
+        inicio,
+        fim,
+        versao,
+        administrador_id,
+        justificativa,
+        ultimo_movimento
+    ))
+
+    fechamento_id = cursor.lastrowid
+
+    db.executemany("""
+        INSERT INTO caixa_fechamento_contas (
+            fechamento_id,
+            conta_id,
+            saldo_inicial_centavos,
+            creditos_centavos,
+            debitos_centavos,
+            saldo_calculado_centavos,
+            saldo_conferido_centavos
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, [
+        (
+            fechamento_id,
+            conta["id"],
+            conta["saldo_inicial_centavos"],
+            conta["creditos_centavos"],
+            conta["debitos_centavos"],
+            conta["saldo_calculado_centavos"],
+            saldos_conferidos[conta["codigo"]]
+        )
+        for conta in contas
+    ])
+
+    return fechamento_id
+
+
+def consultar_fechamentos(db):
+    cursor = db.execute("""
+        SELECT
+            f.*,
+            a.usuario AS administrador,
+
+            NOT EXISTS (
+                SELECT 1
+                FROM caixa_fechamentos posterior
+                WHERE posterior.data_inicio = f.data_inicio
+                  AND posterior.data_fim = f.data_fim
+                  AND posterior.versao > f.versao
+            ) AS versao_atual,
+
+            EXISTS (
+                SELECT 1
+                FROM caixa_movimentacoes m
+                WHERE m.id > f.ultimo_movimento_id
+                  AND m.data_movimento <= f.data_fim
+            ) AS revisao_necessaria
+
+        FROM caixa_fechamentos f
+
+        JOIN administradores a
+            ON a.id = f.administrador_id
+
+        ORDER BY f.data_fim DESC, f.versao DESC, f.id DESC
+    """)
+
+    colunas = [
+        coluna[0] for coluna in cursor.description
+    ]
+
+    return [
+        dict(zip(colunas, linha))
+        for linha in cursor.fetchall()
+    ]

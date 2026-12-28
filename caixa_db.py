@@ -149,3 +149,75 @@ def inicializar_caixa(db):
                 REFERENCES administradores(id)
         )
     """)
+
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_fechamentos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            data_inicio TEXT NOT NULL,
+            data_fim TEXT NOT NULL,
+
+            versao INTEGER NOT NULL
+                CHECK (versao >= 1),
+
+            administrador_id INTEGER NOT NULL,
+
+            justificativa TEXT NOT NULL DEFAULT '',
+
+            ultimo_movimento_id INTEGER NOT NULL
+                CHECK (ultimo_movimento_id >= 0),
+
+            criado_em TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+            CHECK (data_inicio <= data_fim),
+
+            UNIQUE (data_inicio, data_fim, versao),
+
+            FOREIGN KEY (administrador_id)
+                REFERENCES administradores(id)
+        )
+    """)
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_fechamento_contas (
+            fechamento_id INTEGER NOT NULL,
+            conta_id INTEGER NOT NULL,
+
+            saldo_inicial_centavos INTEGER NOT NULL
+                CHECK (typeof(saldo_inicial_centavos) = 'integer'),
+
+            creditos_centavos INTEGER NOT NULL
+                CHECK (
+                    typeof(creditos_centavos) = 'integer'
+                    AND creditos_centavos >= 0
+                ),
+
+            debitos_centavos INTEGER NOT NULL
+                CHECK (
+                    typeof(debitos_centavos) = 'integer'
+                    AND debitos_centavos >= 0
+                ),
+
+            saldo_calculado_centavos INTEGER NOT NULL
+                CHECK (typeof(saldo_calculado_centavos) = 'integer'),
+
+            saldo_conferido_centavos INTEGER NOT NULL
+                CHECK (typeof(saldo_conferido_centavos) = 'integer'),
+
+            PRIMARY KEY (fechamento_id, conta_id),
+
+            CHECK (
+                saldo_calculado_centavos =
+                    saldo_inicial_centavos
+                    + creditos_centavos
+                    - debitos_centavos
+            ),
+
+            FOREIGN KEY (fechamento_id)
+                REFERENCES caixa_fechamentos(id),
+
+            FOREIGN KEY (conta_id)
+                REFERENCES caixa_contas(id)
+        )
+    """)
