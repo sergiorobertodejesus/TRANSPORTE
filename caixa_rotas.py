@@ -1,11 +1,13 @@
 import re
 
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta, date
 from zoneinfo import ZoneInfo
+from itsdangerous import BadSignature, URLSafeSerializer
 
 from flask import (
     Blueprint,
+    current_app,
     abort,
     flash,
     redirect,
@@ -22,7 +24,9 @@ from caixa_servico import (
     consultar_movimentacoes,
     registrar_movimentacao,
     consultar_movimentacao,
-    registrar_estorno
+    registrar_estorno,
+    consultar_conciliacao,
+    registrar_fechamento
 )
 
 
@@ -48,6 +52,23 @@ def converter_centavos(valor):
         raise ValueError("O valor deve ser maior que zero.")
 
     return centavos
+
+
+def converter_saldo(texto, permitir_negativo=False):
+    texto = texto.strip().replace(",", ".")
+
+    if not re.fullmatch(r"-?[0-9]{1,12}([.][0-9]{1,2})?", texto):
+        raise ValueError("Informe um saldo válido.")
+
+    negativo = texto.startswith("-")
+
+    if negativo and not permitir_negativo:
+        raise ValueError("O saldo físico não pode ser negativo.")
+
+    inteiro, _, fracao = texto.lstrip("-").partition(".")
+    centavos = int(inteiro) * 100 + int(fracao.ljust(2, "0"))
+
+    return -centavos if negativo else centavos
 
 
 def criar_blueprint_caixa(conectar):
@@ -214,22 +235,6 @@ def criar_blueprint_caixa(conectar):
 
         erro = None
 
-        def converter_saldo(texto, permitir_negativo=False):
-            texto = texto.strip().replace(",", ".")
-
-            if not re.fullmatch(r"-?[0-9]{1,12}([.][0-9]{1,2})?", texto):
-                raise ValueError("Informe um saldo válido.")
-
-            negativo = texto.startswith("-")
-
-            if negativo and not permitir_negativo:
-                raise ValueError("O saldo físico não pode ser negativo.")
-
-            inteiro, _, fracao = texto.lstrip("-").partition(".")
-            centavos = int(inteiro) * 100 + int(fracao.ljust(2, "0"))
-
-            return -centavos if negativo else centavos
-
         with closing(conectar()) as db:
             if request.method == "GET" and consultar_abertura(db):
                 return redirect(url_for("caixa.painel"))
@@ -336,6 +341,172 @@ def criar_blueprint_caixa(conectar):
             erro=erro,
             pode_estornar=pode_estornar,
             data_movimento=data_movimento,
+            formatar_reais=formatar_reais
+        ), 400 if erro else 200
+
+
+    @bp.route("/fechamentos/novo", methods=["GET", "POST"])
+    def novo_fechamento():
+
+        hoje = datetime.now(
+            ZoneInfo("America/Sao_Paulo")
+        ).date()
+
+        erro = None
+        contas = []
+        saldos = {}
+        token = ""
+        versao = 1
+
+        justificativa = request.form.get(
+            "justificativa", ""
+        ).strip()
+
+        serializador = URLSafeSerializer(
+            current_app.secret_key,
+            salt="caixa-conciliacao"
+        )
+
+        with closing(conectar()) as db:
+
+            abertura = consultar_abertura(db)
+
+            if abertura is None:
+                return redirect(url_for("caixa.abertura"))
+
+            data_abertura = date.fromisoformat(
+                abertura["data_abertura"]
+            )
+
+            fim_padrao = hoje - timedelta(
+                days=hoje.weekday() + 1
+            )
+
+            inicio_padrao = fim_padrao - timedelta(days=6)
+
+            if data_abertura > fim_padrao:
+                fim_padrao = hoje
+                inicio_padrao = hoje - timedelta(
+                    days=hoje.weekday()
+                )
+
+            inicio_padrao = max(
+                inicio_padrao, data_abertura
+            )
+
+            fonte = (
+                request.form if request.method == "POST"
+                else request.args
+            )
+
+            inicio = fonte.get(
+                "inicio", inicio_padrao.isoformat()
+            ).strip()
+
+            fim = fonte.get(
+                "fim", fim_padrao.isoformat()
+            ).strip()
+
+            try:
+                with db:
+                    db.execute(
+                        "BEGIN IMMEDIATE"
+                        if request.method == "POST"
+                        else "BEGIN"
+                    )
+
+                    contas = consultar_conciliacao(
+                        db, inicio=inicio, fim=fim
+                    )
+
+                    if fim > hoje.isoformat():
+                        raise ValueError(
+                            "Não é permitido fechar período futuro."
+                        )
+
+                    versao = db.execute("""
+                        SELECT COALESCE(MAX(versao), 0) + 1
+                        FROM caixa_fechamentos
+                        WHERE data_inicio = ? AND data_fim = ?
+                    """, (inicio, fim)).fetchone()[0]
+
+                    marcador = db.execute("""
+                        SELECT COALESCE(MAX(id), 0)
+                        FROM caixa_movimentacoes
+                        WHERE data_movimento <= ?
+                    """, (fim,)).fetchone()[0]
+
+                    dados_preview = {
+                        "inicio": inicio,
+                        "fim": fim,
+                        "administrador_id": session["administrador_id"],
+                        "versao": versao,
+                        "marcador": marcador
+                    }
+
+                    token = serializador.dumps(dados_preview)
+
+                    if request.method == "POST":
+
+                        saldos = {
+                            conta["codigo"]: request.form.get(
+                                "saldo_" + conta["codigo"], ""
+                            ).strip()
+                            for conta in contas
+                        }
+
+                        try:
+                            dados_recebidos = serializador.loads(
+                                request.form.get("preview_token", "")
+                            )
+                        except BadSignature:
+                            raise ValueError(
+                                "Consulta inválida. Confira os valores."
+                            )
+
+                        if dados_recebidos != dados_preview:
+                            raise ValueError(
+                                "A conciliação foi alterada. "
+                                "Confira os valores atualizados."
+                            )
+
+                        saldos_centavos = {
+                            codigo: converter_saldo(
+                                valor,
+                                permitir_negativo=(codigo == "BANCO")
+                            )
+                            for codigo, valor in saldos.items()
+                        }
+
+                        registrar_fechamento(
+                            db,
+                            inicio=inicio,
+                            fim=fim,
+                            saldos_conferidos=saldos_centavos,
+                            administrador_id=session["administrador_id"],
+                            justificativa=justificativa
+                        )
+
+                        flash(
+                            "Fechamento registrado com sucesso!",
+                            "caixa_sucesso"
+                        )
+
+                        return redirect(url_for("caixa.painel"))
+
+            except ValueError as exc:
+                erro = str(exc)
+
+        return render_template(
+            "caixa_fechamento.html",
+            contas=contas,
+            inicio=inicio,
+            fim=fim,
+            versao=versao,
+            saldos=saldos,
+            justificativa=justificativa,
+            preview_token=token,
+            erro=erro,
             formatar_reais=formatar_reais
         ), 400 if erro else 200
 

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fechamento de caixa - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #153b50;
+        }
+        main {
+            max-width: 1100px;
+            margin: 30px auto;
+            padding: 16px;
+        }
+        .painel {
+            background: white;
+            padding: 24px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        .filtros {
+            display: flex;
+            align-items: end;
+            flex-wrap: wrap;
+            gap: 16px;
+        }
+        label { display: block; margin-bottom: 6px; }
+        input, textarea {
+            font: inherit;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+        textarea { width: 100%; resize: vertical; }
+        .botao {
+            display: inline-block;
+            background: #153b50;
+            color: white;
+            padding: 12px 16px;
+            border: 0;
+            border-radius: 8px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .contas {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(260px, 1fr));
+            gap: 16px;
+        }
+        .conta {
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+        }
+        .linha {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 16px 0;
+        }
+        .valor {
+            font-size: 27px;
+            font-weight: bold;
+        }
+        .saldo { width: 100%; }
+        .entrada { color: #166534; }
+        .saida { color: #b91c1c; }
+        .aviso {
+            background: #fff7ed;
+            padding: 16px;
+            border-radius: 8px;
+        }
+        .erro {
+            background: #fee2e2;
+            color: #b91c1c;
+            padding: 16px;
+            border-radius: 8px;
+        }
+
+        .diferenca {
+            min-height: 24px;
+            margin: 12px 0 0;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+        .diferenca.ok { color: #166534; }
+        .diferenca.alerta { color: #b91c1c; }
+    </style>
+</head>
+
+<body>
+<main>
+    <a class="botao" href="{{ url_for('caixa.painel') }}">
+        Voltar ao caixa
+    </a>
+
+    <h1>Fechamento e conciliação</h1>
+
+    {% if erro %}
+        <p class="erro" role="alert">{{ erro }}</p>
+    {% endif %}
+
+    <form method="GET" class="painel filtros">
+        <div>
+            <label for="inicio">Data inicial</label>
+            <input type="date" name="inicio" id="inicio"
+                   value="{{ inicio }}" required>
+        </div>
+
+        <div>
+            <label for="fim">Data final</label>
+            <input type="date" name="fim" id="fim"
+                   value="{{ fim }}" required>
+        </div>
+
+        <button class="botao" type="submit">
+            Calcular saldos
+        </button>
+    </form>
+
+    {% if contas and preview_token %}
+
+    <form method="POST" class="painel">
+        <input type="hidden" name="csrf_token"
+               value="{{ csrf_token() }}">
+
+        <input type="hidden" name="preview_token"
+               value="{{ preview_token }}">
+
+        <input type="hidden" name="inicio" value="{{ inicio }}">
+        <input type="hidden" name="fim" value="{{ fim }}">
+
+        <h2>Conferência das contas</h2>
+
+        {% if versao > 1 %}
+            <p class="aviso">
+                Revisão de fechamento — versão {{ versao }}.
+                O fechamento anterior será preservado.
+            </p>
+        {% endif %}
+
+        <section class="contas">
+
+            {% for conta in contas %}
+
+            <article class="conta"
+                     data-calculado="{{ conta.saldo_calculado_centavos }}"
+                     data-codigo="{{ conta.codigo }}">
+                <h3>{{ conta.nome }}</h3>
+
+                <div class="linha">
+                    <span>Saldo inicial</span>
+                    <strong>
+                        {{ formatar_reais(conta.saldo_inicial_centavos) }}
+                    </strong>
+                </div>
+
+                <div class="linha entrada">
+                    <span>Créditos</span>
+                    <strong>
+                        {{ formatar_reais(conta.creditos_centavos) }}
+                    </strong>
+                </div>
+
+                <div class="linha saida">
+                    <span>Débitos</span>
+                    <strong>
+                        {{ formatar_reais(conta.debitos_centavos) }}
+                    </strong>
+                </div>
+
+                <hr>
+
+                <p>Saldo calculado</p>
+
+                <p class="valor">
+                    {{ formatar_reais(conta.saldo_calculado_centavos) }}
+                </p>
+
+                <label for="saldo_{{ conta.codigo }}">
+                    Saldo efetivamente conferido (R$)
+                </label>
+
+                <input class="saldo" type="text"
+                       inputmode="decimal"
+                       autocomplete="off"
+                       name="saldo_{{ conta.codigo }}"
+                       id="saldo_{{ conta.codigo }}"
+                       value="{{ saldos.get(conta.codigo, '') }}"
+                       placeholder="0,00"
+                       maxlength="16" required>
+
+                <p class="diferenca" aria-live="polite">
+                    Informe o saldo conferido.
+                </p>
+            </article>
+
+            {% endfor %}
+
+        </section>
+
+        <p>
+            <label for="justificativa">
+                Justificativa / observação
+            </label>
+
+            <textarea name="justificativa"
+                      id="justificativa"
+                      rows="4" maxlength="250"
+                      {% if versao > 1 %}required{% endif %}
+                      >{{ justificativa }}</textarea>
+        </p>
+
+        <p class="aviso">
+            Divergências e revisões exigem justificativa.
+            O fechamento não altera os saldos registrados.
+        </p>
+
+        <button class="botao" type="submit">
+            Registrar fechamento
+        </button>
+
+    </form>
+
+    {% endif %}
+</main>
+
+<script>
+    (function () {
+        const contas = document.querySelectorAll(
+            ".conta[data-calculado]"
+        );
+
+        const justificativa = document.getElementById(
+            "justificativa"
+        );
+
+        if (!justificativa) return;
+
+        const revisao = justificativa.required;
+
+        const moeda = new Intl.NumberFormat("pt-BR", {
+            style: "currency",
+            currency: "BRL"
+        });
+
+        function converterCentavos(texto, permitirNegativo) {
+            const valor = texto.trim().replace(",", ".");
+
+            if (!/^-?[0-9]{1,12}([.][0-9]{1,2})?$/.test(valor)) {
+                return null;
+            }
+
+            const negativo = valor.startsWith("-");
+
+            if (negativo && !permitirNegativo) return null;
+
+            const partes = valor.replace("-", "").split(".");
+
+            const inteiro = Number(partes[0]);
+            const fracao = Number(
+                (partes[1] || "").padEnd(2, "0")
+            );
+
+            const centavos = inteiro * 100 + fracao;
+
+            return negativo ? -centavos : centavos;
+        }
+
+        function atualizarDiferencas() {
+            let temDivergencia = false;
+
+            contas.forEach(function (conta) {
+                const input = conta.querySelector(".saldo");
+                const aviso = conta.querySelector(".diferenca");
+
+                const informado = converterCentavos(
+                    input.value,
+                    conta.dataset.codigo === "BANCO"
+                );
+
+                const calculado = Number(
+                    conta.dataset.calculado
+                );
+
+                aviso.className = "diferenca";
+
+                if (input.value.trim() === "") {
+                    aviso.textContent = "Informe o saldo conferido.";
+                    return;
+                }
+
+                if (informado === null) {
+                    aviso.textContent = "Valor inválido.";
+                    aviso.classList.add("alerta");
+                    return;
+                }
+
+                const diferenca = informado - calculado;
+
+                if (diferenca === 0) {
+                    aviso.textContent = "Saldo conciliado";
+                    aviso.classList.add("ok");
+                } else {
+                    temDivergencia = true;
+                    aviso.textContent = "Divergência: " +
+                        moeda.format(diferenca / 100);
+                    aviso.classList.add("alerta");
+                }
+            });
+
+            justificativa.required = revisao || temDivergencia;
+        }
+
+        contas.forEach(function (conta) {
+            conta.querySelector(".saldo").addEventListener(
+                "input", atualizarDiferencas
+            );
+        });
+
+        atualizarDiferencas();
+    })();
+</script>
+
+</body>
+</html>
