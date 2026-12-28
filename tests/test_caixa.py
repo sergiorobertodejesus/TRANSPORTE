@@ -20,7 +20,8 @@ class TestCaixa(unittest.TestCase):
         self.db.execute("""
             CREATE TABLE administradores (
                 id INTEGER PRIMARY KEY,
-                ativo INTEGER NOT NULL
+                ativo INTEGER NOT NULL,
+                usuario TEXT NOT NULL UNIQUE
             )
         """)
 
@@ -33,7 +34,7 @@ class TestCaixa(unittest.TestCase):
             )
 
         self.db.execute(
-            "INSERT INTO administradores VALUES (1, 1)"
+            "INSERT INTO administradores (id, ativo, usuario) VALUES (1, 1, 'admin_teste')"
         )
 
         inicializar_caixa(self.db)
@@ -158,3 +159,75 @@ class TestCaixa(unittest.TestCase):
                 descricao="Caixa negativo",
                 administrador_id=1
             )
+
+    def estornar(self, movimentacao_id):
+        from caixa_servico import registrar_estorno
+
+        return registrar_estorno(
+            self.db,
+            movimentacao_id=movimentacao_id,
+            administrador_id=1,
+            motivo="Correção de lançamento",
+            data_movimento="2026-12-17"
+        )
+
+    def test_estorno_entrada(self):
+        original = self.lancar("ENTRADA", 10000, destino="BANCO")
+        estorno = self.estornar(original)
+
+        saldos = consultar_saldos(self.db)
+        self.assertEqual(sum(c["saldo_centavos"] for c in saldos), 0)
+
+        registro = self.db.execute("""
+            SELECT tipo, valor_centavos, estorno_de_id
+            FROM caixa_movimentacoes WHERE id = ?
+        """, (estorno,)).fetchone()
+
+        self.assertEqual(registro, ("ESTORNO", 10000, original))
+
+    def test_estorno_saida(self):
+        self.lancar("ENTRADA", 10000, destino="ESPECIE")
+        original = self.lancar("SAIDA", 4000, origem="ESPECIE")
+
+        self.estornar(original)
+
+        saldos = {
+            c["codigo"]: c["saldo_centavos"]
+            for c in consultar_saldos(self.db)
+        }
+
+        self.assertEqual(saldos["ESPECIE"], 10000)
+
+    def test_estorno_transferencia(self):
+        self.lancar("ENTRADA", 20000, destino="BANCO")
+
+        original = self.lancar(
+            "TRANSFERENCIA", 5000,
+            origem="BANCO", destino="ESPECIE"
+        )
+
+        self.estornar(original)
+
+        saldos = {
+            c["codigo"]: c["saldo_centavos"]
+            for c in consultar_saldos(self.db)
+        }
+
+        self.assertEqual(saldos["BANCO"], 20000)
+        self.assertEqual(saldos["ESPECIE"], 0)
+
+    def test_estorno_duplicado(self):
+        original = self.lancar("ENTRADA", 1000, destino="BANCO")
+        estorno = self.estornar(original)
+
+        with self.assertRaises(ValueError):
+            self.estornar(original)
+
+        with self.assertRaises(ValueError):
+            self.estornar(estorno)
+
+        total = self.db.execute("""
+            SELECT COUNT(*) FROM caixa_movimentacoes
+        """).fetchone()[0]
+
+        self.assertEqual(total, 2)

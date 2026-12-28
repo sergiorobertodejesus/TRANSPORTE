@@ -197,6 +197,11 @@ def consultar_movimentacoes(
     cursor = db.execute(f"""
         SELECT
             m.id,
+            m.estorno_de_id,
+            EXISTS (
+                SELECT 1 FROM caixa_movimentacoes e
+                WHERE e.estorno_de_id = m.id
+            ) AS estornado,
             m.tipo,
             m.data_movimento,
             m.valor_centavos,
@@ -338,3 +343,109 @@ def abrir_caixa(
             destino,
             administrador_id
         ))
+
+
+def consultar_movimentacao(db, movimentacao_id):
+    cursor = db.execute("""
+        SELECT
+            m.*,
+            origem.nome AS origem,
+            destino.nome AS destino,
+            a.usuario AS administrador,
+            EXISTS (
+                SELECT 1 FROM caixa_movimentacoes e
+                WHERE e.estorno_de_id = m.id
+            ) AS estornado
+
+        FROM caixa_movimentacoes m
+
+        LEFT JOIN caixa_contas origem
+            ON origem.id = m.conta_origem_id
+
+        LEFT JOIN caixa_contas destino
+            ON destino.id = m.conta_destino_id
+
+        JOIN administradores a
+            ON a.id = m.administrador_id
+
+        WHERE m.id = ?
+    """, (movimentacao_id,))
+
+    linha = cursor.fetchone()
+
+    if linha is None:
+        return None
+
+    colunas = [coluna[0] for coluna in cursor.description]
+    return dict(zip(colunas, linha))
+
+
+def registrar_estorno(
+    db, *,
+    movimentacao_id,
+    administrador_id,
+    motivo,
+    data_movimento
+):
+    from datetime import date
+
+    if consultar_abertura(db) is None:
+        raise ValueError("O caixa ainda não foi aberto.")
+
+    if not motivo.strip() or len(motivo) > 250:
+        raise ValueError("Informe o motivo do estorno.")
+
+    if date.fromisoformat(data_movimento).isoformat() != data_movimento:
+        raise ValueError("Data inválida.")
+
+    original = consultar_movimentacao(db, movimentacao_id)
+
+    if original is None:
+        raise ValueError("Movimentação não encontrada.")
+
+    if original["tipo"] not in (
+        "ENTRADA", "SAIDA", "TRANSFERENCIA"
+    ):
+        raise ValueError("Este tipo não permite estorno.")
+
+    if original["estornado"]:
+        raise ValueError("Movimentação já estornada.")
+
+    if data_movimento < original["data_movimento"]:
+        raise ValueError("A data do estorno não pode ser anterior ao lançamento.")
+
+    administrador = db.execute("""
+        SELECT id FROM administradores
+        WHERE id = ? AND ativo = 1
+    """, (administrador_id,)).fetchone()
+
+    if administrador is None:
+        raise ValueError("Administrador inválido.")
+
+    cursor = db.execute("""
+        INSERT INTO caixa_movimentacoes (
+            tipo, valor_centavos, data_movimento,
+            categoria, descricao,
+            conta_origem_id, conta_destino_id,
+            administrador_id, motorista_id, veiculo_id,
+            jornada_id, despesa_id, estorno_de_id
+        )
+        VALUES (
+            'ESTORNO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        )
+    """, (
+        original["valor_centavos"],
+        data_movimento,
+        original["categoria"],
+        motivo.strip(),
+        original["conta_destino_id"],
+        original["conta_origem_id"],
+        administrador_id,
+        original["motorista_id"],
+        original["veiculo_id"],
+        original["jornada_id"],
+        original["despesa_id"],
+        original["id"]
+    ))
+
+    return cursor.lastrowid
