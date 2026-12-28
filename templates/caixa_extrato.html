@@ -59,7 +59,12 @@
         .valor { font-weight: bold; white-space: nowrap; }
         .erro { color: #b91c1c; }
         .paginas { display: flex; gap: 16px; align-items: center; }
+
+        .estornar { background: #b91c1c; }
+        .estornado { color: #b45309; font-weight: bold; }
+        .sucesso { color: #166534; font-weight: bold; }
     </style>
+
 </head>
 
 <body>
@@ -68,7 +73,15 @@
         Voltar ao caixa
     </a>
 
+
     <h1>Extrato financeiro</h1>
+
+    {% for mensagem in get_flashed_messages(
+        category_filter=['caixa_sucesso']
+    ) %}
+        <p class="sucesso">{{ mensagem }}</p>
+    {% endfor %}
+
 
     {% if erro %}
         <p class="erro">{{ erro }}</p>
@@ -136,6 +149,7 @@
                     <th>Destino</th>
                     <th>Valor</th>
                     <th>Responsável</th>
+                    <th>Situação / Ação</th>
                 </tr>
             </thead>
 
@@ -155,11 +169,34 @@
                     <td class="valor {{ m.tipo.lower() }}">
                         {{ formatar_reais(m.valor_centavos) }}
                     </td>
+
                     <td>{{ m.administrador }}</td>
+                    <td>
+                        {% if m.estornado %}
+                            <span class="estornado">Estornado</span>
+
+                        {% elif m.tipo == 'ESTORNO' %}
+                            Compensação #{{ m.estorno_de_id }}
+
+                        {% elif m.tipo in (
+                            'ENTRADA', 'SAIDA', 'TRANSFERENCIA'
+                        ) %}
+                            <a class="botao estornar"
+                               href="{{ url_for(
+                                   'caixa.estornar_movimentacao',
+                                   movimentacao_id=m.id
+                               ) }}">
+                                Estornar
+                            </a>
+                        {% else %}
+                            —
+                        {% endif %}
+                    </td>
+
                 </tr>
                 {% else %}
                 <tr>
-                    <td colspan="7">Nenhuma movimentação encontrada.</td>
+                    <td colspan="8">Nenhuma movimentação encontrada.</td>
                 </tr>
                 {% endfor %}
             </tbody>

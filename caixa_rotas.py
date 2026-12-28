@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 
 from flask import (
     Blueprint,
+    abort,
     flash,
     redirect,
     render_template,
@@ -19,7 +20,9 @@ from caixa_servico import (
     consultar_abertura,
     abrir_caixa,
     consultar_movimentacoes,
-    registrar_movimentacao
+    registrar_movimentacao,
+    consultar_movimentacao,
+    registrar_estorno
 )
 
 
@@ -266,6 +269,74 @@ def criar_blueprint_caixa(conectar):
             "caixa_abertura.html",
             formulario=formulario,
             erro=erro
+        ), 400 if erro else 200
+
+
+    @bp.route(
+        "/movimentacoes/<int:movimentacao_id>/estorno",
+        methods=["GET", "POST"]
+    )
+    def estornar_movimentacao(movimentacao_id):
+
+        motivo = ""
+        erro = None
+
+        data_movimento = datetime.now(
+            ZoneInfo("America/Sao_Paulo")
+        ).date().isoformat()
+
+        with closing(conectar()) as db:
+
+            if request.method == "POST":
+                motivo = request.form.get("motivo", "").strip()
+
+                try:
+                    with db:
+                        db.execute("BEGIN IMMEDIATE")
+
+                        registrar_estorno(
+                            db,
+                            movimentacao_id=movimentacao_id,
+                            administrador_id=session["administrador_id"],
+                            motivo=motivo,
+                            data_movimento=data_movimento
+                        )
+
+                except ValueError as exc:
+                    erro = str(exc)
+
+                else:
+                    flash(
+                        "Movimentação estornada com sucesso!",
+                        "caixa_sucesso"
+                    )
+                    return redirect(url_for("caixa.extrato"))
+
+            original = consultar_movimentacao(
+                db, movimentacao_id
+            )
+
+            if original is None:
+                abort(404)
+
+            pode_estornar = (
+                original["tipo"] in (
+                    "ENTRADA", "SAIDA", "TRANSFERENCIA"
+                )
+                and not original["estornado"]
+            )
+
+            if not pode_estornar:
+                erro = erro or "Esta movimentação não permite estorno."
+
+        return render_template(
+            "caixa_estorno.html",
+            original=original,
+            motivo=motivo,
+            erro=erro,
+            pode_estornar=pode_estornar,
+            data_movimento=data_movimento,
+            formatar_reais=formatar_reais
         ), 400 if erro else 200
 
     return bp

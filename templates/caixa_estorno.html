@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Estorno - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #153b50;
+        }
+        main {
+            max-width: 700px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+        .painel {
+            background: white;
+            padding: 24px;
+            border-radius: 10px;
+        }
+        .aviso {
+            background: #fff7ed;
+            padding: 16px;
+            border-left: 4px solid #ea580c;
+            border-radius: 6px;
+        }
+        textarea {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            resize: vertical;
+            font: inherit;
+            margin: 10px 0;
+        }
+        .botao {
+            display: inline-block;
+            background: #153b50;
+            color: white;
+            padding: 12px 16px;
+            border: 0;
+            border-radius: 8px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .perigo { background: #b91c1c; }
+        .erro { color: #b91c1c; }
+        .valor { font-size: 26px; font-weight: bold; }
+    </style>
+</head>
+
+<body>
+<main>
+    <a class="botao" href="{{ url_for('caixa.extrato') }}">
+        Voltar ao extrato
+    </a>
+
+    <h1>Estornar movimentação</h1>
+
+    <section class="painel">
+        <p>Movimentação nº {{ original.id }}</p>
+
+        <p class="valor">
+            {{ formatar_reais(original.valor_centavos) }}
+        </p>
+
+        <p><strong>Tipo:</strong> {{ original.tipo }}</p>
+        <p><strong>Data:</strong> {{ original.data_movimento }}</p>
+        <p><strong>Categoria:</strong> {{ original.categoria }}</p>
+        <p><strong>Descrição:</strong> {{ original.descricao }}</p>
+        <p><strong>Origem:</strong> {{ original.origem or '—' }}</p>
+        <p><strong>Destino:</strong> {{ original.destino or '—' }}</p>
+        <p><strong>Responsável:</strong> {{ original.administrador }}</p>
+
+        {% if erro %}
+            <p class="erro">{{ erro }}</p>
+        {% endif %}
+
+        {% if pode_estornar %}
+
+        <p class="aviso">
+            O lançamento original será preservado.
+            Uma movimentação compensatória será registrada
+            para corrigir os saldos.
+        </p>
+
+        <p><strong>Data do estorno:</strong> {{ data_movimento }}</p>
+
+        <form method="POST">
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <label for="motivo">
+                <strong>Justificativa obrigatória</strong>
+            </label>
+
+            <textarea name="motivo" id="motivo"
+                      required maxlength="250"
+                      rows="4">{{ motivo }}</textarea>
+
+            <button type="submit" class="botao perigo">
+                Confirmar estorno
+            </button>
+        </form>
+
+        {% endif %}
+    </section>
+</main>
+</body>
+</html>
