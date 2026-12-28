@@ -90,6 +90,23 @@ def formatar_data_hora(valor):
     ).strftime("%d/%m/%Y às %H:%M")
 
 
+
+
+def converter_vinculo(valor):
+    if not valor:
+        return None
+
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", valor):
+        raise ValueError("Vínculo inválido.")
+
+    identificador = int(valor)
+
+    if identificador > 2**63 - 1:
+        raise ValueError("Vínculo inválido.")
+
+    return identificador
+
+
 def criar_blueprint_caixa(conectar):
 
     bp = Blueprint(
@@ -134,7 +151,9 @@ def criar_blueprint_caixa(conectar):
             "categoria": "",
             "descricao": "",
             "origem": "",
-            "destino": ""
+            "destino": "",
+            "motorista_id": "",
+            "veiculo_id": ""
         }
 
         erro = None
@@ -149,6 +168,19 @@ def criar_blueprint_caixa(conectar):
                 FROM caixa_contas
                 WHERE ativo = 1
                 ORDER BY id
+            """).fetchall()
+
+
+            motoristas = db.execute("""
+                SELECT id, nome, ativo
+                FROM motoristas
+                ORDER BY ativo DESC, nome COLLATE NOCASE
+            """).fetchall()
+
+            veiculos = db.execute("""
+                SELECT id, nome, placa, ativo
+                FROM veiculos
+                ORDER BY ativo DESC, nome COLLATE NOCASE
             """).fetchall()
 
             if request.method == "POST":
@@ -179,7 +211,13 @@ def criar_blueprint_caixa(conectar):
                             descricao=formulario["descricao"],
                             administrador_id=session["administrador_id"],
                             origem=formulario["origem"] or None,
-                            destino=formulario["destino"] or None
+                            destino=formulario["destino"] or None,
+                            motorista_id=converter_vinculo(
+                                formulario["motorista_id"]
+                            ),
+                            veiculo_id=converter_vinculo(
+                                formulario["veiculo_id"]
+                            )
                         )
 
                 except ValueError as exc:
@@ -196,6 +234,8 @@ def criar_blueprint_caixa(conectar):
         return render_template(
             "caixa_movimentacao.html",
             contas=contas,
+            motoristas=motoristas,
+            veiculos=veiculos,
             formulario=formulario,
             erro=erro
         ), 400 if erro else 200

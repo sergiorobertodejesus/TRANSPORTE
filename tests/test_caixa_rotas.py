@@ -278,3 +278,96 @@ class TestCaixaRotas(AmbienteFlask):
         self.assertNotIn(b"REGISTRO_PAGINADO_051", segunda.data)
 
         self.conferir_total(51)
+
+    def test_vinculos_validos(self):
+        with closing(self.database.conectar()) as db, db:
+            motorista = db.execute("""
+                INSERT INTO motoristas (nome, ativo)
+                VALUES ('Motorista Histórico', 0)
+            """).lastrowid
+
+            veiculo = db.execute("""
+                INSERT INTO veiculos (nome, placa, ativo)
+                VALUES ('Veículo Teste', 'TES1A23', 1)
+            """).lastrowid
+
+        token = self.acessar_caixa()
+
+        pagina = self.cliente.get(
+            "/caixa/movimentacoes/nova"
+        )
+
+        texto = pagina.get_data(as_text=True)
+
+        self.assertIn("Motorista Histórico", texto)
+        self.assertIn("Veículo Teste", texto)
+        self.assertIn("(inativo)", texto)
+
+        dados = self.dados_padrao(token)
+
+        dados.update({
+            "motorista_id": str(motorista),
+            "veiculo_id": str(veiculo)
+        })
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova", data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db:
+
+            registro = db.execute("""
+                SELECT motorista_id, veiculo_id
+                FROM caixa_movimentacoes
+                WHERE tipo = 'ENTRADA'
+            """).fetchone()
+
+            self.assertEqual(registro[0], motorista)
+            self.assertEqual(registro[1], veiculo)
+
+    def test_vinculos_invalidos(self):
+        token = self.acessar_caixa()
+
+        cenarios = [
+            {"motorista_id": "999999999"},
+            {"veiculo_id": "999999999"},
+            {"motorista_id": "-1"},
+            {"veiculo_id": "abc"},
+            {"veiculo_id": "9999999999999999999"}
+        ]
+
+        for alteracao in cenarios:
+            with self.subTest(alteracao=alteracao):
+
+                dados = self.dados_padrao(token)
+                dados.update(alteracao)
+
+                resposta = self.cliente.post(
+                    "/caixa/movimentacoes/nova",
+                    data=dados
+                )
+
+                self.assertEqual(resposta.status_code, 400)
+                self.conferir_total(0)
+
+    def test_movimentacao_sem_vinculos(self):
+        token = self.acessar_caixa()
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova",
+            data=self.dados_padrao(token)
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db:
+            registro = db.execute("""
+                SELECT motorista_id, veiculo_id
+                FROM caixa_movimentacoes
+                WHERE tipo = 'ENTRADA'
+            """).fetchone()
+
+            self.assertIsNone(registro[0])
+            self.assertIsNone(registro[1])

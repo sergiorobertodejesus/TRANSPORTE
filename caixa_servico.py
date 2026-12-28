@@ -87,6 +87,28 @@ def registrar_movimentacao(
     origem_id = obter_conta(origem)
     destino_id = obter_conta(destino)
 
+    for tabela, identificador, nome in (
+        ("motoristas", motorista_id, "Motorista"),
+        ("veiculos", veiculo_id, "Veículo")
+    ):
+        if identificador is None:
+            continue
+
+        if (
+            type(identificador) is not int
+            or not 1 <= identificador <= 2**63 - 1
+        ):
+            raise ValueError(f"{nome} inválido.")
+
+        registro = db.execute(
+            f"SELECT id FROM {tabela} WHERE id = ?",
+            (identificador,)
+        ).fetchone()
+
+        if registro is None:
+            raise ValueError(f"{nome} não encontrado.")
+
+
     if tipo == "ENTRADA":
         if origem_id is not None or destino_id is None:
             raise ValueError("Entrada exige somente conta de destino.")

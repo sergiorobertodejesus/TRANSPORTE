@@ -231,3 +231,49 @@ class TestCaixa(unittest.TestCase):
         """).fetchone()[0]
 
         self.assertEqual(total, 2)
+
+    def test_servico_rejeita_vinculos_invalidos(self):
+        for vinculos in (
+            {"motorista_id": 999999},
+            {"veiculo_id": 999999},
+            {"motorista_id": -1},
+            {"veiculo_id": "1"}
+        ):
+            with self.subTest(vinculos=vinculos):
+
+                with self.assertRaises(ValueError):
+                    self.lancar(
+                        "ENTRADA",
+                        1000,
+                        destino="BANCO",
+                        **vinculos
+                    )
+
+    def test_estorno_preserva_vinculos(self):
+
+        self.db.execute(
+            "INSERT INTO motoristas (id) VALUES (1)"
+        )
+
+        self.db.execute(
+            "INSERT INTO veiculos (id) VALUES (1)"
+        )
+
+        original = self.lancar(
+            "ENTRADA",
+            1000,
+            destino="BANCO",
+            motorista_id=1,
+            veiculo_id=1
+        )
+
+        estorno = self.estornar(original)
+
+        registros = self.db.execute("""
+            SELECT motorista_id, veiculo_id
+            FROM caixa_movimentacoes
+            WHERE id IN (?, ?)
+            ORDER BY id
+        """, (original, estorno)).fetchall()
+
+        self.assertEqual(registros, [(1, 1), (1, 1)])

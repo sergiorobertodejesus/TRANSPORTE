@@ -118,6 +118,40 @@
                maxlength="80" value="{{ formulario.categoria }}"
                placeholder="Ex.: Manutenção" required>
 
+
+        <label for="veiculo_id">Veículo (opcional)</label>
+
+        <select name="veiculo_id" id="veiculo_id">
+            <option value="">Sem vínculo</option>
+
+            {% for veiculo in veiculos %}
+                <option value="{{ veiculo.id }}"
+                    {% if formulario.veiculo_id == veiculo.id|string %}
+                        selected
+                    {% endif %}>
+                    {{ veiculo.nome }}
+                    {% if veiculo.placa %} - {{ veiculo.placa }}{% endif %}
+                    {% if not veiculo.ativo %} (inativo){% endif %}
+                </option>
+            {% endfor %}
+        </select>
+
+        <label for="motorista_id">Motorista (opcional)</label>
+
+        <select name="motorista_id" id="motorista_id">
+            <option value="">Sem vínculo</option>
+
+            {% for motorista in motoristas %}
+                <option value="{{ motorista.id }}"
+                    {% if formulario.motorista_id == motorista.id|string %}
+                        selected
+                    {% endif %}>
+                    {{ motorista.nome }}
+                    {% if not motorista.ativo %} (inativo){% endif %}
+                </option>
+            {% endfor %}
+        </select>
+
         <label for="descricao">Descrição</label>
         <textarea id="descricao" name="descricao"
                   maxlength="250" rows="3"
