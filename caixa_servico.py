@@ -169,6 +169,8 @@ def consultar_movimentacoes(
     fim=None,
     tipo=None,
     conta=None,
+    motorista_id=None,
+    veiculo_id=None,
     limite=51,
     deslocamento=0
 ):
@@ -212,6 +214,22 @@ def consultar_movimentacoes(
         filtros.append("(origem.codigo = ? OR destino.codigo = ?)")
         parametros.extend((conta, conta))
 
+
+    for campo, identificador in (
+        ("motorista_id", motorista_id),
+        ("veiculo_id", veiculo_id)
+    ):
+        if identificador is not None:
+
+            if (
+                type(identificador) is not int
+                or not 1 <= identificador <= 2**63 - 1
+            ):
+                raise ValueError("Vínculo inválido.")
+
+            filtros.append(f"m.{campo} = ?")
+            parametros.append(identificador)
+
     condicao = ""
     if filtros:
         condicao = "WHERE " + " AND ".join(filtros)
@@ -231,7 +249,11 @@ def consultar_movimentacoes(
             m.descricao,
             origem.nome AS origem,
             destino.nome AS destino,
-            a.usuario AS administrador
+            a.usuario AS administrador,
+            m.motorista_id,
+            m.veiculo_id,
+            motorista.nome AS motorista,
+            veiculo.nome AS veiculo
 
         FROM caixa_movimentacoes m
 
@@ -240,6 +262,13 @@ def consultar_movimentacoes(
 
         LEFT JOIN caixa_contas destino
             ON destino.id = m.conta_destino_id
+
+
+        LEFT JOIN motoristas motorista
+            ON motorista.id = m.motorista_id
+
+        LEFT JOIN veiculos veiculo
+            ON veiculo.id = m.veiculo_id
 
         JOIN administradores a
             ON a.id = m.administrador_id
@@ -374,6 +403,8 @@ def consultar_movimentacao(db, movimentacao_id):
             origem.nome AS origem,
             destino.nome AS destino,
             a.usuario AS administrador,
+            motorista.nome AS motorista,
+            veiculo.nome AS veiculo,
             EXISTS (
                 SELECT 1 FROM caixa_movimentacoes e
                 WHERE e.estorno_de_id = m.id
@@ -386,6 +417,13 @@ def consultar_movimentacao(db, movimentacao_id):
 
         LEFT JOIN caixa_contas destino
             ON destino.id = m.conta_destino_id
+
+
+        LEFT JOIN motoristas motorista
+            ON motorista.id = m.motorista_id
+
+        LEFT JOIN veiculos veiculo
+            ON veiculo.id = m.veiculo_id
 
         JOIN administradores a
             ON a.id = m.administrador_id

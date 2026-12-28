@@ -31,10 +31,24 @@ class TestCaixaFechamento(unittest.TestCase):
             )
         """)
 
-        for tabela in (
-            "motoristas", "veiculos",
-            "jornadas", "despesas"
-        ):
+        self.db.execute("""
+            CREATE TABLE motoristas (
+                id INTEGER PRIMARY KEY,
+                nome TEXT DEFAULT 'Motorista teste',
+                ativo INTEGER DEFAULT 1
+            )
+        """)
+
+        self.db.execute("""
+            CREATE TABLE veiculos (
+                id INTEGER PRIMARY KEY,
+                nome TEXT DEFAULT 'Veículo teste',
+                placa TEXT,
+                ativo INTEGER DEFAULT 1
+            )
+        """)
+
+        for tabela in ("jornadas", "despesas"):
             self.db.execute(
                 f"CREATE TABLE {tabela} (id INTEGER PRIMARY KEY)"
             )

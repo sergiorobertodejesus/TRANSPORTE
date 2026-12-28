@@ -75,6 +75,15 @@
         <p><strong>Descrição:</strong> {{ original.descricao }}</p>
         <p><strong>Origem:</strong> {{ original.origem or '—' }}</p>
         <p><strong>Destino:</strong> {{ original.destino or '—' }}</p>
+
+        {% if original.veiculo %}
+            <p><strong>Veículo:</strong> {{ original.veiculo }}</p>
+        {% endif %}
+
+        {% if original.motorista %}
+            <p><strong>Motorista:</strong> {{ original.motorista }}</p>
+        {% endif %}
+
         <p><strong>Responsável:</strong> {{ original.administrador }}</p>
 
         {% if erro %}

@@ -371,3 +371,223 @@ class TestCaixaRotas(AmbienteFlask):
 
             self.assertIsNone(registro[0])
             self.assertIsNone(registro[1])
+
+    def test_extrato_filtra_vinculos(self):
+        with closing(self.database.conectar()) as db, db:
+
+            motorista_a = db.execute("""
+                INSERT INTO motoristas (nome)
+                VALUES ('Motorista Alfa')
+            """).lastrowid
+
+            motorista_b = db.execute("""
+                INSERT INTO motoristas (nome)
+                VALUES ('Motorista Beta')
+            """).lastrowid
+
+            veiculo_a = db.execute("""
+                INSERT INTO veiculos (nome)
+                VALUES ('Veículo Alfa')
+            """).lastrowid
+
+            veiculo_b = db.execute("""
+                INSERT INTO veiculos (nome)
+                VALUES ('Veículo Beta')
+            """).lastrowid
+
+        token = self.acessar_caixa()
+
+        operacoes = [
+            ("LANCAMENTO_A", motorista_a, veiculo_a),
+            ("LANCAMENTO_B", motorista_a, veiculo_b),
+            ("LANCAMENTO_C", motorista_b, veiculo_a),
+            ("LANCAMENTO_LIVRE", "", "")
+        ]
+
+        for descricao, motorista, veiculo in operacoes:
+
+            dados = self.dados_padrao(token)
+
+            dados.update({
+                "descricao": descricao,
+                "motorista_id": str(motorista),
+                "veiculo_id": str(veiculo)
+            })
+
+            resposta = self.cliente.post(
+                "/caixa/movimentacoes/nova", data=dados
+            )
+
+            self.assertEqual(resposta.status_code, 302)
+
+        cenarios = [
+            (
+                {"veiculo_id": veiculo_a},
+                ("LANCAMENTO_A", "LANCAMENTO_C"),
+                ("LANCAMENTO_B", "LANCAMENTO_LIVRE")
+            ),
+            (
+                {"motorista_id": motorista_a},
+                ("LANCAMENTO_A", "LANCAMENTO_B"),
+                ("LANCAMENTO_C", "LANCAMENTO_LIVRE")
+            ),
+            (
+                {
+                    "motorista_id": motorista_a,
+                    "veiculo_id": veiculo_a
+                },
+                ("LANCAMENTO_A",),
+                (
+                    "LANCAMENTO_B",
+                    "LANCAMENTO_C",
+                    "LANCAMENTO_LIVRE"
+                )
+            )
+        ]
+
+        for filtros, presentes, ausentes in cenarios:
+            with self.subTest(filtros=filtros):
+
+                resposta = self.cliente.get(
+                    "/caixa/extrato",
+                    query_string=filtros
+                )
+
+                self.assertEqual(resposta.status_code, 200)
+
+                texto = resposta.get_data(as_text=True)
+
+                for descricao in presentes:
+                    self.assertIn(descricao, texto)
+
+                for descricao in ausentes:
+                    self.assertNotIn(descricao, texto)
+
+    def test_extrato_filtros_vinculos_invalidos(self):
+        self.acessar_caixa()
+
+        for filtros in (
+            {"motorista_id": "abc"},
+            {"veiculo_id": "-1"},
+            {"veiculo_id": "9999999999999999999"}
+        ):
+            with self.subTest(filtros=filtros):
+
+                resposta = self.cliente.get(
+                    "/caixa/extrato",
+                    query_string=filtros
+                )
+
+                self.assertEqual(resposta.status_code, 400)
+
+    def test_extrato_estorno_com_vinculos(self):
+        from caixa_servico import registrar_estorno
+
+        with closing(self.database.conectar()) as db, db:
+
+            motorista = db.execute("""
+                INSERT INTO motoristas (nome)
+                VALUES ('Motorista Estorno')
+            """).lastrowid
+
+            veiculo = db.execute("""
+                INSERT INTO veiculos (nome)
+                VALUES ('Veículo Estorno')
+            """).lastrowid
+
+        token = self.acessar_caixa()
+
+        dados = self.dados_padrao(token)
+
+        dados.update({
+            "motorista_id": str(motorista),
+            "veiculo_id": str(veiculo),
+            "descricao": "Lançamento original vinculado"
+        })
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova", data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db:
+
+            original = db.execute("""
+                SELECT id FROM caixa_movimentacoes
+                WHERE tipo = 'ENTRADA'
+            """).fetchone()[0]
+
+        resposta = self.cliente.get(
+            f"/caixa/movimentacoes/{original}/estorno"
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn("Motorista Estorno", texto)
+        self.assertIn("Veículo Estorno", texto)
+
+        with closing(self.database.conectar()) as db, db:
+
+            registrar_estorno(
+                db,
+                movimentacao_id=original,
+                administrador_id=self.admin_id,
+                motivo="Correção vinculada",
+                data_movimento="2026-12-22"
+            )
+
+        resposta = self.cliente.get(
+            "/caixa/extrato",
+            query_string={
+                "motorista_id": motorista,
+                "veiculo_id": veiculo
+            }
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("Lançamento original vinculado", texto)
+        self.assertIn("Correção vinculada", texto)
+        self.assertIn("Estornado", texto)
+
+    def test_paginacao_preserva_vinculos(self):
+        from caixa_servico import registrar_movimentacao
+
+        self.acessar_caixa()
+
+        with closing(self.database.conectar()) as db, db:
+
+            veiculo = db.execute("""
+                INSERT INTO veiculos (nome)
+                VALUES ('Veículo Paginação')
+            """).lastrowid
+
+            for numero in range(51):
+
+                registrar_movimentacao(
+                    db,
+                    tipo="ENTRADA",
+                    valor_centavos=100,
+                    data_movimento="2026-12-21",
+                    categoria="Teste",
+                    descricao=f"Movimento {numero + 1}",
+                    administrador_id=self.admin_id,
+                    destino="BANCO",
+                    veiculo_id=veiculo
+                )
+
+        resposta = self.cliente.get(
+            "/caixa/extrato",
+            query_string={"veiculo_id": veiculo}
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn("Próxima", texto)
+        self.assertIn(f"veiculo_id={veiculo}", texto)

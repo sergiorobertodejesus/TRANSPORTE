@@ -244,7 +244,7 @@ def criar_blueprint_caixa(conectar):
     def extrato():
         filtros = {
             campo: request.args.get(campo, "").strip()
-            for campo in ("inicio", "fim", "tipo", "conta")
+            for campo in ("inicio", "fim", "tipo", "conta", "motorista_id", "veiculo_id")
         }
 
         pagina = request.args.get("pagina", 1, type=int)
@@ -258,10 +258,33 @@ def criar_blueprint_caixa(conectar):
                 ORDER BY id
             """).fetchall()
 
+
+            motoristas = db.execute("""
+                SELECT id, nome, ativo
+                FROM motoristas
+                ORDER BY ativo DESC, nome COLLATE NOCASE
+            """).fetchall()
+
+            veiculos = db.execute("""
+                SELECT id, nome, ativo
+                FROM veiculos
+                ORDER BY ativo DESC, nome COLLATE NOCASE
+            """).fetchall()
+
             try:
+                filtros_consulta = {
+                    **filtros,
+                    "motorista_id": converter_vinculo(
+                        filtros["motorista_id"]
+                    ),
+                    "veiculo_id": converter_vinculo(
+                        filtros["veiculo_id"]
+                    )
+                }
+
                 movimentacoes = consultar_movimentacoes(
                     db,
-                    **filtros,
+                    **filtros_consulta,
                     limite=51,
                     deslocamento=(pagina - 1) * 50
                 )
@@ -274,6 +297,8 @@ def criar_blueprint_caixa(conectar):
             movimentacoes=movimentacoes[:50],
             filtros=filtros,
             contas=contas,
+            motoristas=motoristas,
+            veiculos=veiculos,
             pagina=pagina,
             tem_proxima=len(movimentacoes) > 50,
             erro=erro,
