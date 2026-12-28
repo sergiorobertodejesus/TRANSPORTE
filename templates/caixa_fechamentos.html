@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Histórico de fechamentos - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #153b50;
+        }
+        main {
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 16px;
+        }
+        .painel {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+        .acoes {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .botao {
+            display: inline-block;
+            background: #153b50;
+            color: white;
+            text-decoration: none;
+            padding: 12px 16px;
+            border-radius: 8px;
+        }
+        .tabela {
+            overflow-x: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 14px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th {
+            background: #153b50;
+            color: white;
+        }
+        .valor {
+            white-space: nowrap;
+            font-weight: bold;
+        }
+        .tag {
+            display: inline-block;
+            padding: 7px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            font-weight: bold;
+            margin: 3px 0;
+        }
+        .ok {
+            background: #dcfce7;
+            color: #166534;
+        }
+        .alerta {
+            background: #fee2e2;
+            color: #b91c1c;
+        }
+        .aviso {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        .anterior {
+            background: #e2e8f0;
+            color: #475569;
+        }
+        .sucesso {
+            padding: 16px;
+            border-radius: 8px;
+            background: #dcfce7;
+            color: #166534;
+        }
+        .paginas {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        .justificativa {
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+
+    {% macro situacao(f) %}
+
+        {% if not f.versao_atual %}
+            <span class="tag anterior">Versão anterior</span>
+        {% elif f.revisao_necessaria %}
+            <span class="tag aviso">Revisão necessária</span>
+        {% elif not f.tem_divergencia %}
+            <span class="tag ok">Conciliado</span>
+        {% endif %}
+
+        {% if f.tem_divergencia %}
+            <span class="tag alerta">Divergência registrada</span>
+        {% endif %}
+
+    {% endmacro %}
+
+    {% for mensagem in get_flashed_messages(
+        category_filter=['caixa_sucesso']
+    ) %}
+        <p class="sucesso">{{ mensagem }}</p>
+    {% endfor %}
+
+    {% if fechamento %}
+
+        <div class="acoes">
+            <a class="botao" href="{{ url_for('caixa.fechamentos') }}">
+                Voltar ao histórico
+            </a>
+
+            {% if fechamento.versao_atual %}
+                <a class="botao" href="{{ url_for(
+                    'caixa.novo_fechamento',
+                    inicio=fechamento.data_inicio,
+                    fim=fechamento.data_fim
+                ) }}">
+                    Revisar período
+                </a>
+            {% endif %}
+        </div>
+
+        <h1>Fechamento nº {{ fechamento.id }}</h1>
+
+        <section class="painel">
+
+            <h2>
+                {{ formatar_data(fechamento.data_inicio) }}
+                a {{ formatar_data(fechamento.data_fim) }}
+            </h2>
+
+            <p><strong>Versão:</strong> {{ fechamento.versao }}</p>
+
+            <p>
+                <strong>Responsável:</strong>
+                {{ fechamento.administrador }}
+            </p>
+
+            <p>
+                <strong>Registrado em:</strong>
+                {{ formatar_data_hora(fechamento.criado_em) }}
+            </p>
+
+            {{ situacao(fechamento) }}
+
+        </section>
+
+        <section class="painel tabela">
+
+            <h2>Conciliação das contas</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Conta</th>
+                        <th>Saldo inicial</th>
+                        <th>Créditos</th>
+                        <th>Débitos</th>
+                        <th>Calculado</th>
+                        <th>Conferido</th>
+                        <th>Diferença</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for conta in fechamento.contas %}
+                        <tr>
+                            <td>{{ conta.nome }}</td>
+                            <td class="valor">
+                                {{ formatar_reais(conta.saldo_inicial_centavos) }}
+                            </td>
+                            <td class="valor">
+                                {{ formatar_reais(conta.creditos_centavos) }}
+                            </td>
+                            <td class="valor">
+                                {{ formatar_reais(conta.debitos_centavos) }}
+                            </td>
+                            <td class="valor">
+                                {{ formatar_reais(conta.saldo_calculado_centavos) }}
+                            </td>
+                            <td class="valor">
+                                {{ formatar_reais(conta.saldo_conferido_centavos) }}
+                            </td>
+                            <td class="valor {{ 'ok' if conta.diferenca_centavos == 0 else 'alerta' }}">
+                                {{ formatar_reais(conta.diferenca_centavos) }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <section class="painel">
+            <h2>Justificativa / observação</h2>
+            <p class="justificativa">{{ fechamento.justificativa or 'Sem observações.' }}</p>
+        </section>
+
+    {% else %}
+
+        <div class="acoes">
+            <a class="botao" href="{{ url_for('caixa.painel') }}">
+                Voltar ao caixa
+            </a>
+
+            <a class="botao" href="{{ url_for('caixa.novo_fechamento') }}">
+                + Novo fechamento
+            </a>
+        </div>
+
+        <h1>Histórico de fechamentos</h1>
+
+        <section class="painel tabela">
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Período</th>
+                        <th>Versão</th>
+                        <th>Responsável</th>
+                        <th>Registrado em</th>
+                        <th>Situação</th>
+                        <th>Ação</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    {% for f in fechamentos %}
+                    <tr>
+                        <td>
+                            {{ formatar_data(f.data_inicio) }}
+                            a {{ formatar_data(f.data_fim) }}
+                        </td>
+                        <td>{{ f.versao }}</td>
+                        <td>{{ f.administrador }}</td>
+                        <td>{{ formatar_data_hora(f.criado_em) }}</td>
+                        <td>{{ situacao(f) }}</td>
+
+                        <td>
+                            <a class="botao" href="{{ url_for(
+                                'caixa.detalhe_fechamento',
+                                fechamento_id=f.id
+                            ) }}">
+                                Detalhes
+                            </a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="6">
+                            Nenhum fechamento registrado.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+
+        <div class="paginas">
+            {% if pagina > 1 %}
+                <a class="botao" href="{{ url_for(
+                    'caixa.fechamentos', pagina=pagina-1
+                ) }}">
+                    Anterior
+                </a>
+            {% endif %}
+
+            <span>Página {{ pagina }}</span>
+
+            {% if tem_proxima %}
+                <a class="botao" href="{{ url_for(
+                    'caixa.fechamentos', pagina=pagina+1
+                ) }}">
+                    Próxima
+                </a>
+            {% endif %}
+        </div>
+
+    {% endif %}
+
+</main>
+</body>
+</html>

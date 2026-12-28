@@ -26,7 +26,9 @@ from caixa_servico import (
     consultar_movimentacao,
     registrar_estorno,
     consultar_conciliacao,
-    registrar_fechamento
+    registrar_fechamento,
+    consultar_fechamentos,
+    consultar_fechamento
 )
 
 
@@ -69,6 +71,23 @@ def converter_saldo(texto, permitir_negativo=False):
     centavos = int(inteiro) * 100 + int(fracao.ljust(2, "0"))
 
     return -centavos if negativo else centavos
+
+
+
+
+def formatar_data(valor):
+    return date.fromisoformat(valor).strftime("%d/%m/%Y")
+
+
+def formatar_data_hora(valor):
+    instante = datetime.fromisoformat(valor)
+
+    if instante.tzinfo is None:
+        instante = instante.replace(tzinfo=ZoneInfo("UTC"))
+
+    return instante.astimezone(
+        ZoneInfo("America/Sao_Paulo")
+    ).strftime("%d/%m/%Y às %H:%M")
 
 
 def criar_blueprint_caixa(conectar):
@@ -478,7 +497,7 @@ def criar_blueprint_caixa(conectar):
                             for codigo, valor in saldos.items()
                         }
 
-                        registrar_fechamento(
+                        fechamento_id = registrar_fechamento(
                             db,
                             inicio=inicio,
                             fim=fim,
@@ -492,7 +511,10 @@ def criar_blueprint_caixa(conectar):
                             "caixa_sucesso"
                         )
 
-                        return redirect(url_for("caixa.painel"))
+                        return redirect(url_for(
+                            "caixa.detalhe_fechamento",
+                            fechamento_id=fechamento_id
+                        ))
 
             except ValueError as exc:
                 erro = str(exc)
@@ -509,5 +531,48 @@ def criar_blueprint_caixa(conectar):
             erro=erro,
             formatar_reais=formatar_reais
         ), 400 if erro else 200
+
+
+    @bp.route("/fechamentos", methods=["GET"])
+    def fechamentos():
+
+        pagina = request.args.get("pagina", 1, type=int)
+        pagina = max(1, min(pagina, 100000))
+
+        with closing(conectar()) as db:
+            registros = consultar_fechamentos(
+                db,
+                limite=51,
+                deslocamento=(pagina - 1) * 50
+            )
+
+        return render_template(
+            "caixa_fechamentos.html",
+            fechamento=None,
+            fechamentos=registros[:50],
+            pagina=pagina,
+            tem_proxima=len(registros) > 50,
+            formatar_data=formatar_data,
+            formatar_data_hora=formatar_data_hora
+        )
+
+    @bp.route("/fechamentos/<int:fechamento_id>", methods=["GET"])
+    def detalhe_fechamento(fechamento_id):
+
+        with closing(conectar()) as db:
+            fechamento = consultar_fechamento(
+                db, fechamento_id
+            )
+
+        if fechamento is None:
+            abort(404)
+
+        return render_template(
+            "caixa_fechamentos.html",
+            fechamento=fechamento,
+            formatar_data=formatar_data,
+            formatar_data_hora=formatar_data_hora,
+            formatar_reais=formatar_reais
+        )
 
     return bp

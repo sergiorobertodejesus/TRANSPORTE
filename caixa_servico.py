@@ -670,11 +670,32 @@ def registrar_fechamento(
     return fechamento_id
 
 
-def consultar_fechamentos(db):
+def consultar_fechamentos(
+    db, *,
+    fechamento_id=None,
+    limite=None,
+    deslocamento=0
+):
+    if limite is not None and (
+        type(limite) is not int or not 1 <= limite <= 101
+    ):
+        raise ValueError("Limite inválido.")
+
+    if type(deslocamento) is not int or deslocamento < 0:
+        raise ValueError("Deslocamento inválido.")
+
     cursor = db.execute("""
         SELECT
             f.*,
             a.usuario AS administrador,
+
+            EXISTS (
+                SELECT 1
+                FROM caixa_fechamento_contas fc
+                WHERE fc.fechamento_id = f.id
+                  AND fc.saldo_conferido_centavos
+                      <> fc.saldo_calculado_centavos
+            ) AS tem_divergencia,
 
             NOT EXISTS (
                 SELECT 1
@@ -696,8 +717,17 @@ def consultar_fechamentos(db):
         JOIN administradores a
             ON a.id = f.administrador_id
 
+        WHERE (? IS NULL OR f.id = ?)
+
         ORDER BY f.data_fim DESC, f.versao DESC, f.id DESC
-    """)
+
+        LIMIT ? OFFSET ?
+    """, (
+        fechamento_id,
+        fechamento_id,
+        limite if limite is not None else -1,
+        deslocamento
+    ))
 
     colunas = [
         coluna[0] for coluna in cursor.description
@@ -707,3 +737,48 @@ def consultar_fechamentos(db):
         dict(zip(colunas, linha))
         for linha in cursor.fetchall()
     ]
+
+
+
+def consultar_fechamento(db, fechamento_id):
+    registros = consultar_fechamentos(
+        db,
+        fechamento_id=fechamento_id,
+        limite=1
+    )
+
+    if not registros:
+        return None
+
+    fechamento = registros[0]
+
+    cursor = db.execute("""
+        SELECT
+            c.codigo,
+            c.nome,
+            fc.*,
+            (
+                fc.saldo_conferido_centavos
+                - fc.saldo_calculado_centavos
+            ) AS diferenca_centavos
+
+        FROM caixa_fechamento_contas fc
+
+        JOIN caixa_contas c
+            ON c.id = fc.conta_id
+
+        WHERE fc.fechamento_id = ?
+
+        ORDER BY c.id
+    """, (fechamento_id,))
+
+    colunas = [
+        coluna[0] for coluna in cursor.description
+    ]
+
+    fechamento["contas"] = [
+        dict(zip(colunas, linha))
+        for linha in cursor.fetchall()
+    ]
+
+    return fechamento

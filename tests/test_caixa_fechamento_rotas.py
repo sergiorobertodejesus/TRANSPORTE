@@ -333,5 +333,200 @@ class TestCaixaFechamentoRotas(unittest.TestCase):
         self.assertEqual(len(self.historico()), 0)
 
 
+
+    def test_historico_e_detalhes_protegidos(self):
+        for rota in (
+            "/caixa/fechamentos",
+            "/caixa/fechamentos/1"
+        ):
+            resposta = self.cliente.get(rota)
+
+            self.assertEqual(resposta.status_code, 302)
+            self.assertIn("/login_admin", resposta.location)
+
+    def test_historico_vazio(self):
+        self.autenticar()
+
+        resposta = self.cliente.get("/caixa/fechamentos")
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn(
+            "Nenhum fechamento registrado",
+            resposta.get_data(as_text=True)
+        )
+
+    def test_detalhe_fechamento_conciliado(self):
+        self.autenticar()
+
+        dados = self.preparar_formulario()
+
+        resposta = self.cliente.post(
+            self.url, data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        fechamento = self.historico()[0]
+
+        resposta = self.cliente.get(
+            f"/caixa/fechamentos/{fechamento['id']}"
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("R$ 1.000,00", texto)
+        self.assertIn("R$ 200,00", texto)
+        self.assertIn("Conciliado", texto)
+        self.assertIn("Revisar período", texto)
+
+    def test_divergencias_entre_contas_nao_se_anulam(self):
+        self.autenticar()
+
+        dados = self.preparar_formulario()
+
+        dados["saldo_BANCO"] = "1030,00"
+        dados["saldo_ESPECIE"] = "170,00"
+        dados["justificativa"] = "Conferência em investigação"
+
+        resposta = self.cliente.post(
+            self.url, data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        fechamento = self.historico()[0]
+
+        self.assertTrue(fechamento["tem_divergencia"])
+
+        resposta = self.cliente.get(
+            f"/caixa/fechamentos/{fechamento['id']}"
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn("Divergência registrada", texto)
+        self.assertIn("R$ 30,00", texto)
+        self.assertIn("-R$ 30,00", texto)
+        self.assertIn("Conferência em investigação", texto)
+
+    def test_retroativo_preserva_detalhe(self):
+        self.autenticar()
+
+        dados = self.preparar_formulario()
+
+        self.cliente.post(self.url, data=dados)
+
+        fechamento = self.historico()[0]
+
+        self.lancar("2025-01-08")
+
+        resposta = self.cliente.get("/caixa/fechamentos")
+
+        self.assertIn(
+            "Revisão necessária",
+            resposta.get_data(as_text=True)
+        )
+
+        resposta = self.cliente.get(
+            f"/caixa/fechamentos/{fechamento['id']}"
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn("R$ 1.000,00", texto)
+        self.assertNotIn("R$ 1.050,00", texto)
+
+    def test_historico_versoes(self):
+        self.autenticar()
+
+        dados = self.preparar_formulario()
+        self.cliente.post(self.url, data=dados)
+
+        dados = self.preparar_formulario()
+        dados["justificativa"] = "Segunda conferência"
+        self.cliente.post(self.url, data=dados)
+
+        registros = self.historico()
+
+        resposta = self.cliente.get("/caixa/fechamentos")
+
+        self.assertIn(
+            "Versão anterior",
+            resposta.get_data(as_text=True)
+        )
+
+        anterior = self.cliente.get(
+            f"/caixa/fechamentos/{registros[1]['id']}"
+        )
+
+        atual = self.cliente.get(
+            f"/caixa/fechamentos/{registros[0]['id']}"
+        )
+
+        self.assertNotIn(
+            "Revisar período",
+            anterior.get_data(as_text=True)
+        )
+
+        self.assertIn(
+            "Revisar período",
+            atual.get_data(as_text=True)
+        )
+
+    def test_detalhe_inexistente(self):
+        self.autenticar()
+
+        resposta = self.cliente.get(
+            "/caixa/fechamentos/999999"
+        )
+
+        self.assertEqual(resposta.status_code, 404)
+
+    def test_historico_paginacao(self):
+        from caixa_servico import registrar_fechamento
+
+        self.autenticar()
+
+        with closing(self.conectar()) as db, db:
+
+            for numero in range(51):
+                registrar_fechamento(
+                    db,
+                    inicio=self.inicio,
+                    fim=self.fim,
+                    saldos_conferidos={
+                        "BANCO": 100000,
+                        "ESPECIE": 20000
+                    },
+                    administrador_id=1,
+                    justificativa=f"Conferência {numero + 1}"
+                )
+
+        primeira = self.cliente.get(
+            "/caixa/fechamentos?pagina=1"
+        )
+
+        segunda = self.cliente.get(
+            "/caixa/fechamentos?pagina=2"
+        )
+
+        padrao = r'href="/caixa/fechamentos/[0-9]+"'
+
+        self.assertEqual(
+            len(re.findall(
+                padrao, primeira.get_data(as_text=True)
+            )),
+            50
+        )
+
+        self.assertEqual(
+            len(re.findall(
+                padrao, segunda.get_data(as_text=True)
+            )),
+            1
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
