@@ -9,6 +9,57 @@ def inicializar_caixa(db):
         )
     """)
 
+
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS caixa_categorias (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            codigo TEXT NOT NULL UNIQUE,
+            nome TEXT NOT NULL,
+
+            tipo TEXT NOT NULL CHECK (
+                tipo IN ('ENTRADA', 'SAIDA', 'TRANSFERENCIA')
+            ),
+
+            ativo INTEGER NOT NULL DEFAULT 1
+                CHECK (ativo IN (0, 1)),
+
+            UNIQUE (tipo, nome)
+        )
+    """)
+
+    db.executemany("""
+        INSERT INTO caixa_categorias (codigo, nome, tipo)
+        VALUES (?, ?, ?)
+        ON CONFLICT(codigo) DO NOTHING
+    """, [
+        ("RECEBIMENTO_UBER", "Recebimento Uber", "ENTRADA"),
+        ("RECEBIMENTO_99", "Recebimento 99", "ENTRADA"),
+        ("REPASSE_MOTORISTA", "Repasse de motorista", "ENTRADA"),
+        ("APORTE", "Aporte", "ENTRADA"),
+        ("REEMBOLSO_RECEBIDO", "Reembolso recebido", "ENTRADA"),
+        ("AJUSTE_CREDITO", "Ajuste a crédito", "ENTRADA"),
+        ("OUTRAS_ENTRADAS", "Outras entradas", "ENTRADA"),
+
+        ("ABASTECIMENTO", "Abastecimento", "SAIDA"),
+        ("RECARGA_ELETRICA", "Recarga elétrica", "SAIDA"),
+        ("COMISSAO_MOTORISTA", "Comissão de motorista", "SAIDA"),
+        ("MANUTENCAO", "Manutenção", "SAIDA"),
+        ("MULTAS", "Multas", "SAIDA"),
+        ("SEGUROS", "Seguros", "SAIDA"),
+        ("IPVA", "IPVA", "SAIDA"),
+        ("LICENCIAMENTO", "Licenciamento", "SAIDA"),
+        ("INSUMOS", "Insumos", "SAIDA"),
+        ("DESPESAS_ADMIN", "Despesas administrativas", "SAIDA"),
+        ("PEDAGIO_ESTACIONAMENTO", "Pedágio e estacionamento", "SAIDA"),
+        ("REEMBOLSO_PAGO", "Reembolso pago", "SAIDA"),
+        ("RETIRADA", "Retirada", "SAIDA"),
+        ("AJUSTE_DEBITO", "Ajuste a débito", "SAIDA"),
+        ("OUTRAS_SAIDAS", "Outras saídas", "SAIDA"),
+
+        ("TRANSFERENCIA_INTERNA", "Transferência interna", "TRANSFERENCIA")
+    ])
+
     db.execute("""
         CREATE TABLE IF NOT EXISTS caixa_movimentacoes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -106,6 +157,26 @@ def inicializar_caixa(db):
                 (tipo <> 'ESTORNO' AND estorno_de_id IS NULL)
             )
         )
+    """)
+
+
+    colunas = {
+        linha[1]
+        for linha in db.execute(
+            "PRAGMA table_info(caixa_movimentacoes)"
+        ).fetchall()
+    }
+
+    if "categoria_id" not in colunas:
+        db.execute("""
+            ALTER TABLE caixa_movimentacoes
+            ADD COLUMN categoria_id INTEGER
+                REFERENCES caixa_categorias(id)
+        """)
+
+    db.execute("""
+        CREATE INDEX IF NOT EXISTS idx_caixa_categoria
+        ON caixa_movimentacoes (categoria_id)
     """)
 
     db.executemany("""

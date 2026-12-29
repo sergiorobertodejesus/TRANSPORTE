@@ -46,7 +46,8 @@ def registrar_movimentacao(
     origem=None,
     destino=None,
     motorista_id=None,
-    veiculo_id=None
+    veiculo_id=None,
+    categoria_id=None
 ):
     from datetime import date
 
@@ -66,6 +67,29 @@ def registrar_movimentacao(
 
     if data_movimento < abertura["data_abertura"]:
         raise ValueError("Não é permitido lançar antes da abertura do caixa.")
+
+
+    if categoria_id is not None:
+
+        if (
+            type(categoria_id) is not int
+            or not 1 <= categoria_id <= 2**63 - 1
+        ):
+            raise ValueError("Categoria inválida.")
+
+        registro_categoria = db.execute("""
+            SELECT nome FROM caixa_categorias
+            WHERE id = ?
+              AND tipo = ?
+              AND ativo = 1
+        """, (categoria_id, tipo)).fetchone()
+
+        if registro_categoria is None:
+            raise ValueError(
+                "Categoria inválida para este tipo de movimentação."
+            )
+
+        categoria = registro_categoria[0]
 
     if not categoria.strip() or not descricao.strip():
         raise ValueError("Categoria e descrição são obrigatórias.")
@@ -139,6 +163,7 @@ def registrar_movimentacao(
             valor_centavos,
             data_movimento,
             categoria,
+            categoria_id,
             descricao,
             conta_origem_id,
             conta_destino_id,
@@ -146,12 +171,13 @@ def registrar_movimentacao(
             motorista_id,
             veiculo_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         tipo,
         valor_centavos,
         data_movimento,
         categoria.strip(),
+        categoria_id,
         descricao.strip(),
         origem_id,
         destino_id,
@@ -171,6 +197,8 @@ def consultar_movimentacoes(
     conta=None,
     motorista_id=None,
     veiculo_id=None,
+    categoria_id=None,
+    sem_categoria=False,
     limite=51,
     deslocamento=0
 ):
@@ -230,6 +258,28 @@ def consultar_movimentacoes(
             filtros.append(f"m.{campo} = ?")
             parametros.append(identificador)
 
+
+    if categoria_id is not None:
+
+        if (
+            type(categoria_id) is not int
+            or not 1 <= categoria_id <= 2**63 - 1
+        ):
+            raise ValueError("Categoria inválida.")
+
+        filtros.append("m.categoria_id = ?")
+        parametros.append(categoria_id)
+
+    if sem_categoria:
+
+        if categoria_id is not None:
+            raise ValueError("Filtros de categoria incompatíveis.")
+
+        filtros.append(
+            "m.categoria_id IS NULL "
+            "AND m.tipo <> 'SALDO_INICIAL'"
+        )
+
     condicao = ""
     if filtros:
         condicao = "WHERE " + " AND ".join(filtros)
@@ -246,6 +296,7 @@ def consultar_movimentacoes(
             m.data_movimento,
             m.valor_centavos,
             m.categoria,
+            m.categoria_id,
             m.descricao,
             origem.nome AS origem,
             destino.nome AS destino,
@@ -485,18 +536,19 @@ def registrar_estorno(
     cursor = db.execute("""
         INSERT INTO caixa_movimentacoes (
             tipo, valor_centavos, data_movimento,
-            categoria, descricao,
+            categoria, categoria_id, descricao,
             conta_origem_id, conta_destino_id,
             administrador_id, motorista_id, veiculo_id,
             jornada_id, despesa_id, estorno_de_id
         )
         VALUES (
-            'ESTORNO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            'ESTORNO', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         )
     """, (
         original["valor_centavos"],
         data_movimento,
         original["categoria"],
+        original["categoria_id"],
         motivo.strip(),
         original["conta_destino_id"],
         original["conta_origem_id"],
@@ -842,3 +894,31 @@ def consultar_fechamento(db, fechamento_id):
     ]
 
     return fechamento
+
+
+
+def consultar_categorias(db, *, tipo=None, somente_ativas=True):
+
+    if tipo is not None and tipo not in (
+        "ENTRADA", "SAIDA", "TRANSFERENCIA"
+    ):
+        raise ValueError("Tipo de categoria inválido.")
+
+    linhas = db.execute("""
+        SELECT id, codigo, nome, tipo, ativo
+        FROM caixa_categorias
+        WHERE (? IS NULL OR tipo = ?)
+          AND (? = 0 OR ativo = 1)
+        ORDER BY tipo, nome COLLATE NOCASE
+    """, (tipo, tipo, int(somente_ativas))).fetchall()
+
+    return [
+        {
+            "id": linha[0],
+            "codigo": linha[1],
+            "nome": linha[2],
+            "tipo": linha[3],
+            "ativo": linha[4]
+        }
+        for linha in linhas
+    ]

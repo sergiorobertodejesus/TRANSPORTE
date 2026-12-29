@@ -38,13 +38,20 @@ class TestCaixaRotas(AmbienteFlask):
 
         return extrair_csrf(pagina.data)
 
+    def categoria_id(self, codigo):
+        with closing(self.database.conectar()) as db:
+            return str(db.execute("""
+                SELECT id FROM caixa_categorias
+                WHERE codigo = ?
+            """, (codigo,)).fetchone()[0])
+
     def dados_padrao(self, token):
         return {
             "csrf_token": token,
             "tipo": "ENTRADA",
             "data_movimento": "2026-12-21",
             "valor": "1000,00",
-            "categoria": "Teste",
+            "categoria_id": self.categoria_id("OUTRAS_ENTRADAS"),
             "descricao": "Movimentação automatizada",
             "origem": "",
             "destino": "BANCO"
@@ -98,6 +105,16 @@ class TestCaixaRotas(AmbienteFlask):
             dados = self.dados_padrao(token)
             dados.update(operacao)
 
+            categorias = {
+                "ENTRADA": "OUTRAS_ENTRADAS",
+                "SAIDA": "OUTRAS_SAIDAS",
+                "TRANSFERENCIA": "TRANSFERENCIA_INTERNA"
+            }
+
+            dados["categoria_id"] = self.categoria_id(
+                categorias[dados["tipo"]]
+            )
+
             resposta = self.cliente.post(
                 "/caixa/movimentacoes/nova", data=dados
             )
@@ -143,12 +160,18 @@ class TestCaixaRotas(AmbienteFlask):
             {"valor": "NaN"},
             {"valor": "10,001"},
             {"valor": ""},
-            {"categoria": ""},
+            {"categoria_id": ""},
             {"descricao": ""},
             {"data_movimento": "2026-13-01"},
             {"destino": "INEXISTENTE"},
             {"tipo": "INVALIDO"},
-            {"tipo": "TRANSFERENCIA", "origem": "BANCO"}
+            {
+                "tipo": "TRANSFERENCIA",
+                "origem": "BANCO",
+                "categoria_id": self.categoria_id(
+                    "TRANSFERENCIA_INTERNA"
+                )
+            }
         ]
 
         for alteracao in cenarios:
@@ -591,3 +614,247 @@ class TestCaixaRotas(AmbienteFlask):
 
         self.assertIn("Próxima", texto)
         self.assertIn(f"veiculo_id={veiculo}", texto)
+
+    def test_formulario_catalogo_categorias(self):
+        self.acessar_caixa()
+
+        resposta = self.cliente.get(
+            "/caixa/movimentacoes/nova"
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn('name="categoria_id"', texto)
+        self.assertIn('data-tipo="ENTRADA"', texto)
+        self.assertIn('data-tipo="SAIDA"', texto)
+        self.assertIn('data-tipo="TRANSFERENCIA"', texto)
+        self.assertNotIn('name="categoria"', texto)
+
+    def test_categoria_obrigatoria_na_rota(self):
+        token = self.acessar_caixa()
+
+        for categoria in (
+            None,
+            "",
+            "abc",
+            "999999",
+            self.categoria_id("MANUTENCAO")
+        ):
+            with self.subTest(categoria=categoria):
+
+                dados = self.dados_padrao(token)
+
+                if categoria is None:
+                    dados.pop("categoria_id")
+                else:
+                    dados["categoria_id"] = categoria
+
+                dados["categoria"] = "Categoria avulsa"
+
+                resposta = self.cliente.post(
+                    "/caixa/movimentacoes/nova",
+                    data=dados
+                )
+
+                self.assertEqual(resposta.status_code, 400)
+                self.conferir_total(0)
+
+    def test_categoria_padronizada_na_rota(self):
+        token = self.acessar_caixa()
+
+        categoria_id = self.categoria_id("RECEBIMENTO_UBER")
+
+        dados = self.dados_padrao(token)
+
+        dados.update({
+            "categoria_id": categoria_id,
+            "categoria": "Nome incorreto"
+        })
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova", data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db:
+
+            registro = db.execute("""
+                SELECT categoria, categoria_id
+                FROM caixa_movimentacoes
+                WHERE tipo = 'ENTRADA'
+            """).fetchone()
+
+            self.assertEqual(
+                registro[0], "Recebimento Uber"
+            )
+
+            self.assertEqual(
+                registro[1], int(categoria_id)
+            )
+
+    def test_categoria_inativa_na_rota(self):
+        categoria_id = self.categoria_id("RECEBIMENTO_UBER")
+
+        with closing(self.database.conectar()) as db, db:
+
+            db.execute("""
+                UPDATE caixa_categorias
+                SET ativo = 0
+                WHERE id = ?
+            """, (categoria_id,))
+
+        token = self.acessar_caixa()
+
+        pagina = self.cliente.get(
+            "/caixa/movimentacoes/nova"
+        )
+
+        self.assertNotIn(
+            "Recebimento Uber",
+            pagina.get_data(as_text=True)
+        )
+
+        dados = self.dados_padrao(token)
+        dados["categoria_id"] = categoria_id
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova", data=dados
+        )
+
+        self.assertEqual(resposta.status_code, 400)
+        self.conferir_total(0)
+
+    def test_extrato_filtro_categoria(self):
+        from caixa_servico import (
+            registrar_movimentacao,
+            registrar_estorno
+        )
+
+        token = self.acessar_caixa()
+
+        uber = self.categoria_id("RECEBIMENTO_UBER")
+        noventa_nove = self.categoria_id("RECEBIMENTO_99")
+
+        for categoria, descricao in (
+            (uber, "LANCAMENTO_UBER"),
+            (noventa_nove, "LANCAMENTO_99")
+        ):
+
+            dados = self.dados_padrao(token)
+
+            dados.update({
+                "categoria_id": categoria,
+                "descricao": descricao
+            })
+
+            resposta = self.cliente.post(
+                "/caixa/movimentacoes/nova", data=dados
+            )
+
+            self.assertEqual(resposta.status_code, 302)
+
+        with closing(self.database.conectar()) as db, db:
+
+            registrar_movimentacao(
+                db,
+                tipo="ENTRADA",
+                valor_centavos=100,
+                data_movimento="2026-12-21",
+                categoria="Categoria histórica",
+                descricao="LANCAMENTO_LEGADO",
+                administrador_id=self.admin_id,
+                destino="BANCO"
+            )
+
+            original = db.execute("""
+                SELECT id FROM caixa_movimentacoes
+                WHERE categoria_id = ?
+            """, (uber,)).fetchone()[0]
+
+            registrar_estorno(
+                db,
+                movimentacao_id=original,
+                administrador_id=self.admin_id,
+                motivo="CORRECAO_UBER",
+                data_movimento="2026-12-22"
+            )
+
+        resposta = self.cliente.get(
+            "/caixa/extrato",
+            query_string={"categoria_id": uber}
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("LANCAMENTO_UBER", texto)
+        self.assertIn("CORRECAO_UBER", texto)
+        self.assertNotIn("LANCAMENTO_99", texto)
+        self.assertNotIn("LANCAMENTO_LEGADO", texto)
+
+        resposta = self.cliente.get(
+            "/caixa/extrato",
+            query_string={
+                "categoria_id": "SEM_CATEGORIA"
+            }
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("LANCAMENTO_LEGADO", texto)
+        self.assertNotIn("LANCAMENTO_UBER", texto)
+        self.assertNotIn("LANCAMENTO_99", texto)
+
+    def test_extrato_filtro_categoria_invalida(self):
+        self.acessar_caixa()
+
+        for categoria in ("abc", "-1", "9999999999999999999"):
+
+            resposta = self.cliente.get(
+                "/caixa/extrato",
+                query_string={"categoria_id": categoria}
+            )
+
+            self.assertEqual(resposta.status_code, 400)
+
+    def test_paginacao_preserva_categoria(self):
+        from caixa_servico import registrar_movimentacao
+
+        self.acessar_caixa()
+
+        categoria_id = int(
+            self.categoria_id("RECEBIMENTO_UBER")
+        )
+
+        with closing(self.database.conectar()) as db, db:
+
+            for numero in range(51):
+
+                registrar_movimentacao(
+                    db,
+                    tipo="ENTRADA",
+                    valor_centavos=100,
+                    data_movimento="2026-12-21",
+                    categoria="",
+                    categoria_id=categoria_id,
+                    descricao=f"Recebimento {numero + 1}",
+                    administrador_id=self.admin_id,
+                    destino="BANCO"
+                )
+
+        resposta = self.cliente.get(
+            "/caixa/extrato",
+            query_string={
+                "categoria_id": categoria_id
+            }
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("Próxima", texto)
+        self.assertIn(
+            f"categoria_id={categoria_id}", texto
+        )

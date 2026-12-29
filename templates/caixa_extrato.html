@@ -158,6 +158,49 @@
             </div>
         {% endfor %}
 
+
+        <div>
+            <label for="categoria_id">Categoria</label>
+
+            <select name="categoria_id" id="categoria_id">
+
+                <option value="">Todas</option>
+
+                <option value="SEM_CATEGORIA"
+                    {% if filtros.categoria_id == 'SEM_CATEGORIA' %}
+                        selected
+                    {% endif %}>
+                    Sem classificação do catálogo
+                </option>
+
+                {% for tipo, titulo in [
+                    ('ENTRADA', 'Entradas'),
+                    ('SAIDA', 'Saídas'),
+                    ('TRANSFERENCIA', 'Transferências')
+                ] %}
+
+                    <optgroup label="{{ titulo }}">
+
+                        {% for categoria in categorias
+                            if categoria.tipo == tipo %}
+
+                            <option value="{{ categoria.id }}"
+                                {% if filtros.categoria_id == categoria.id|string %}
+                                    selected
+                                {% endif %}>
+                                {{ categoria.nome }}
+                                {% if not categoria.ativo %} (inativa){% endif %}
+                            </option>
+
+                        {% endfor %}
+
+                    </optgroup>
+
+                {% endfor %}
+
+            </select>
+        </div>
+
         <button class="botao" type="submit">Filtrar</button>
         <a href="{{ url_for('caixa.extrato') }}">Limpar filtros</a>
     </form>
@@ -247,7 +290,8 @@
             pagina=pagina-1, inicio=filtros.inicio,
             fim=filtros.fim, tipo=filtros.tipo, conta=filtros.conta,
             motorista_id=filtros.motorista_id,
-            veiculo_id=filtros.veiculo_id) }}">
+            veiculo_id=filtros.veiculo_id,
+            categoria_id=filtros.categoria_id) }}">
             Anterior
         </a>
         {% endif %}
@@ -259,7 +303,8 @@
             pagina=pagina+1, inicio=filtros.inicio,
             fim=filtros.fim, tipo=filtros.tipo, conta=filtros.conta,
             motorista_id=filtros.motorista_id,
-            veiculo_id=filtros.veiculo_id) }}">
+            veiculo_id=filtros.veiculo_id,
+            categoria_id=filtros.categoria_id) }}">
             Próxima
         </a>
         {% endif %}

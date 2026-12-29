@@ -113,11 +113,23 @@
                inputmode="decimal" placeholder="150,00"
                value="{{ formulario.valor }}" required>
 
-        <label for="categoria">Categoria</label>
-        <input type="text" id="categoria" name="categoria"
-               maxlength="80" value="{{ formulario.categoria }}"
-               placeholder="Ex.: Manutenção" required>
+        <label for="categoria_id">Categoria</label>
 
+        <select id="categoria_id" name="categoria_id" required>
+            <option value="">Selecione uma categoria</option>
+
+            {% for categoria in categorias %}
+
+                <option value="{{ categoria.id }}"
+                        data-tipo="{{ categoria.tipo }}"
+                        {% if formulario.categoria_id == categoria.id|string %}
+                            selected
+                        {% endif %}>
+                    {{ categoria.nome }}
+                </option>
+
+            {% endfor %}
+        </select>
 
         <label for="veiculo_id">Veículo (opcional)</label>
 
@@ -180,10 +192,40 @@
         }
     }
 
+    function atualizarCategorias() {
+        const tipo = document.getElementById("tipo").value;
+        const select = document.getElementById("categoria_id");
+
+        const disponiveis = [];
+
+        for (const opcao of select.options) {
+            if (!opcao.value) continue;
+
+            const ativa = opcao.dataset.tipo === tipo;
+
+            opcao.hidden = !ativa;
+            opcao.disabled = !ativa;
+
+            if (ativa) {
+                disponiveis.push(opcao);
+            } else if (opcao.selected) {
+                select.value = "";
+            }
+        }
+
+        if (!select.value && disponiveis.length === 1) {
+            select.value = disponiveis[0].value;
+        }
+    }
+
     document.getElementById("tipo")
-        .addEventListener("change", atualizarContas);
+        .addEventListener("change", function () {
+            atualizarContas();
+            atualizarCategorias();
+        });
 
     atualizarContas();
+    atualizarCategorias();
 </script>
 </body>
 </html>

@@ -28,7 +28,8 @@ from caixa_servico import (
     consultar_conciliacao,
     registrar_fechamento,
     consultar_fechamentos,
-    consultar_fechamento
+    consultar_fechamento,
+    consultar_categorias
 )
 
 
@@ -148,7 +149,7 @@ def criar_blueprint_caixa(conectar):
                 ZoneInfo("America/Sao_Paulo")
             ).date().isoformat(),
             "valor": "",
-            "categoria": "",
+            "categoria_id": "",
             "descricao": "",
             "origem": "",
             "destino": "",
@@ -183,6 +184,8 @@ def criar_blueprint_caixa(conectar):
                 ORDER BY ativo DESC, nome COLLATE NOCASE
             """).fetchall()
 
+            categorias = consultar_categorias(db)
+
             if request.method == "POST":
 
                 formulario = {
@@ -191,11 +194,15 @@ def criar_blueprint_caixa(conectar):
                 }
 
                 try:
-                    if len(formulario["categoria"]) > 80:
-                        raise ValueError("Categoria muito longa.")
-
                     if len(formulario["descricao"]) > 250:
                         raise ValueError("Descrição muito longa.")
+
+                    categoria_id = converter_vinculo(
+                        formulario["categoria_id"]
+                    )
+
+                    if categoria_id is None:
+                        raise ValueError("Selecione uma categoria.")
 
                     valor_centavos = converter_centavos(
                         formulario["valor"]
@@ -207,7 +214,8 @@ def criar_blueprint_caixa(conectar):
                             tipo=formulario["tipo"],
                             valor_centavos=valor_centavos,
                             data_movimento=formulario["data_movimento"],
-                            categoria=formulario["categoria"],
+                            categoria="",
+                            categoria_id=categoria_id,
                             descricao=formulario["descricao"],
                             administrador_id=session["administrador_id"],
                             origem=formulario["origem"] or None,
@@ -234,6 +242,7 @@ def criar_blueprint_caixa(conectar):
         return render_template(
             "caixa_movimentacao.html",
             contas=contas,
+            categorias=categorias,
             motoristas=motoristas,
             veiculos=veiculos,
             formulario=formulario,
@@ -244,7 +253,7 @@ def criar_blueprint_caixa(conectar):
     def extrato():
         filtros = {
             campo: request.args.get(campo, "").strip()
-            for campo in ("inicio", "fim", "tipo", "conta", "motorista_id", "veiculo_id")
+            for campo in ("inicio", "fim", "tipo", "conta", "motorista_id", "veiculo_id", "categoria_id")
         }
 
         pagina = request.args.get("pagina", 1, type=int)
@@ -271,6 +280,10 @@ def criar_blueprint_caixa(conectar):
                 ORDER BY ativo DESC, nome COLLATE NOCASE
             """).fetchall()
 
+            categorias = consultar_categorias(
+                db, somente_ativas=False
+            )
+
             try:
                 filtros_consulta = {
                     **filtros,
@@ -279,6 +292,16 @@ def criar_blueprint_caixa(conectar):
                     ),
                     "veiculo_id": converter_vinculo(
                         filtros["veiculo_id"]
+                    ),
+                    "categoria_id": (
+                        None
+                        if filtros["categoria_id"] == "SEM_CATEGORIA"
+                        else converter_vinculo(
+                            filtros["categoria_id"]
+                        )
+                    ),
+                    "sem_categoria": (
+                        filtros["categoria_id"] == "SEM_CATEGORIA"
                     )
                 }
 
@@ -297,6 +320,7 @@ def criar_blueprint_caixa(conectar):
             movimentacoes=movimentacoes[:50],
             filtros=filtros,
             contas=contas,
+            categorias=categorias,
             motoristas=motoristas,
             veiculos=veiculos,
             pagina=pagina,
