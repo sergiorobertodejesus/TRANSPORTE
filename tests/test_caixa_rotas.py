@@ -858,3 +858,192 @@ class TestCaixaRotas(AmbienteFlask):
         self.assertIn(
             f"categoria_id={categoria_id}", texto
         )
+
+    def test_relatorio_gerencial_protegido(self):
+
+        resposta = self.cliente.get("/caixa/relatorio")
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("login_admin", resposta.location)
+
+    def test_relatorio_gerencial_com_movimentacoes(self):
+
+        from caixa_servico import (
+            registrar_movimentacao,
+            registrar_estorno
+        )
+
+        self.acessar_caixa()
+
+        categorias = {
+            codigo: int(self.categoria_id(codigo))
+            for codigo in (
+                "RECEBIMENTO_UBER",
+                "MANUTENCAO",
+                "RECARGA_ELETRICA",
+                "TRANSFERENCIA_INTERNA"
+            )
+        }
+
+        with closing(self.database.conectar()) as db, db:
+
+            motorista = db.execute("""
+                INSERT INTO motoristas (nome)
+                VALUES ('Motorista Relatório')
+            """).lastrowid
+
+            veiculo = db.execute("""
+                INSERT INTO veiculos (nome)
+                VALUES ('Veículo Relatório')
+            """).lastrowid
+
+            def lancar(tipo, valor, categoria, origem=None,
+                       destino=None):
+
+                return registrar_movimentacao(
+                    db,
+                    tipo=tipo,
+                    valor_centavos=valor,
+                    data_movimento="2026-12-21",
+                    categoria="",
+                    categoria_id=categorias[categoria],
+                    descricao="Movimentação de relatório",
+                    administrador_id=self.admin_id,
+                    motorista_id=motorista,
+                    veiculo_id=veiculo,
+                    origem=origem,
+                    destino=destino
+                )
+
+            lancar(
+                "ENTRADA", 80000, "RECEBIMENTO_UBER",
+                destino="BANCO"
+            )
+
+            lancar(
+                "SAIDA", 35000, "MANUTENCAO",
+                origem="BANCO"
+            )
+
+            recarga = lancar(
+                "SAIDA", 6500, "RECARGA_ELETRICA",
+                origem="BANCO"
+            )
+
+            lancar(
+                "TRANSFERENCIA", 10000,
+                "TRANSFERENCIA_INTERNA",
+                origem="BANCO",
+                destino="ESPECIE"
+            )
+
+            registrar_estorno(
+                db,
+                movimentacao_id=recarga,
+                administrador_id=self.admin_id,
+                motivo="Correção de recarga",
+                data_movimento="2026-12-22"
+            )
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio",
+            query_string={
+                "inicio": "2026-12-21",
+                "fim": "2026-12-27",
+                "agrupamento": "semana"
+            }
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+
+        for informacao in (
+            "R$ 800,00",
+            "R$ 415,00",
+            "R$ 65,00",
+            "R$ 350,00",
+            "R$ 450,00",
+            "Motorista Relatório",
+            "Veículo Relatório",
+            "Manutenção",
+            "Recebimento Uber"
+        ):
+            self.assertIn(informacao, texto)
+
+    def test_relatorio_gerencial_vazio(self):
+
+        self.acessar_caixa()
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio",
+            query_string={
+                "inicio": "2026-12-20",
+                "fim": "2026-12-28",
+                "agrupamento": "semana"
+            }
+        )
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("Nenhuma movimentação no período", texto)
+        self.assertIn("R$ 0,00", texto)
+        self.assertIn("21/12/2026", texto)
+        self.assertIn("27/12/2026", texto)
+
+    def test_relatorio_gerencial_periodo_invalido(self):
+
+        self.acessar_caixa()
+
+        cenarios = [
+            {
+                "inicio": "2026-12-27",
+                "fim": "2026-12-21"
+            },
+            {
+                "inicio": "2026-12-01",
+                "fim": "2026-12-31",
+                "agrupamento": "invalido"
+            },
+            {
+                "inicio": "2026-13-01",
+                "fim": "2026-12-31"
+            }
+        ]
+
+        for filtros in cenarios:
+
+            with self.subTest(filtros=filtros):
+
+                resposta = self.cliente.get(
+                    "/caixa/relatorio",
+                    query_string=filtros
+                )
+
+                self.assertEqual(resposta.status_code, 400)
+
+    def test_relatorio_gerencial_sem_abertura(self):
+
+        self.acessar_caixa()
+
+        with closing(self.database.conectar()) as db, db:
+
+            db.execute("DELETE FROM caixa_abertura")
+
+        resposta = self.cliente.get("/caixa/relatorio")
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/caixa/abertura", resposta.location)
+
+    def test_relatorio_gerencial_link_painel(self):
+
+        self.acessar_caixa()
+
+        resposta = self.cliente.get("/caixa/")
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertIn("Relatório gerencial", texto)
+        self.assertIn('href="/caixa/relatorio"', texto)

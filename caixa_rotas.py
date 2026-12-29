@@ -33,6 +33,9 @@ from caixa_servico import (
 )
 
 
+from caixa_relatorio import consultar_relatorio_caixa
+
+
 def formatar_reais(centavos):
     sinal = "-" if centavos < 0 else ""
     inteiro, fracao = divmod(abs(centavos), 100)
@@ -663,5 +666,61 @@ def criar_blueprint_caixa(conectar):
             formatar_data_hora=formatar_data_hora,
             formatar_reais=formatar_reais
         )
+
+
+    @bp.route("/relatorio", methods=["GET"])
+    def relatorio_gerencial():
+
+        hoje = datetime.now(
+            ZoneInfo("America/Sao_Paulo")
+        ).date()
+
+        erro = None
+        relatorio = None
+
+        with closing(conectar()) as db:
+
+            abertura = consultar_abertura(db)
+
+            if abertura is None:
+                return redirect(url_for("caixa.abertura"))
+
+            inicio_padrao = max(
+                hoje.replace(day=1),
+                date.fromisoformat(abertura["data_abertura"])
+            )
+
+            filtros = {
+                "inicio": request.args.get(
+                    "inicio", inicio_padrao.isoformat()
+                ).strip(),
+
+                "fim": request.args.get(
+                    "fim", hoje.isoformat()
+                ).strip(),
+
+                "agrupamento": request.args.get(
+                    "agrupamento", "dia"
+                ).strip()
+            }
+
+            try:
+
+                relatorio = consultar_relatorio_caixa(
+                    db, **filtros
+                )
+
+            except ValueError as exc:
+
+                erro = str(exc)
+
+        return render_template(
+            "caixa_relatorio.html",
+            relatorio=relatorio,
+            filtros=filtros,
+            erro=erro,
+            formatar_reais=formatar_reais,
+            formatar_data=formatar_data
+        ), 400 if erro else 200
 
     return bp

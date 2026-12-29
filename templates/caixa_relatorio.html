@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Relatório gerencial - ER Transporte</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: #f1f5f9;
+            color: #153b50;
+            font-family: Arial, sans-serif;
+        }
+
+        main {
+            max-width: 1400px;
+            margin: 30px auto;
+            padding: 16px;
+        }
+
+        .painel {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+
+        .filtros {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: end;
+            gap: 16px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        input, select {
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #cbd5e1;
+        }
+
+        .botao {
+            display: inline-block;
+            padding: 12px 16px;
+            background: #153b50;
+            color: white;
+            text-decoration: none;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .indicadores {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin: 20px 0;
+        }
+
+        .indicador {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+        }
+
+        .indicador h3 {
+            font-size: 15px;
+            font-weight: normal;
+            margin: 0 0 14px;
+        }
+
+        .valor {
+            font-size: 25px;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }
+
+        .destaque {
+            background: #153b50;
+            color: white;
+        }
+
+        .positivo { color: #166534; }
+        .negativo { color: #b91c1c; }
+
+        .tabela { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        th {
+            background: #153b50;
+            color: white;
+        }
+
+        .numero {
+            text-align: right;
+            white-space: nowrap;
+        }
+
+        .nota {
+            font-size: 14px;
+            color: #64748b;
+        }
+
+        .erro {
+            background: #fee2e2;
+            color: #b91c1c;
+            border-radius: 8px;
+            padding: 16px;
+        }
+    </style>
+</head>
+
+<body>
+<main>
+
+    <a class="botao" href="{{ url_for('caixa.painel') }}">
+        Voltar ao caixa
+    </a>
+
+    <h1>Relatório gerencial do caixa</h1>
+
+    <form class="painel filtros" method="GET">
+
+        <div>
+            <label for="inicio">Data inicial</label>
+            <input type="date" id="inicio" name="inicio"
+                   value="{{ filtros.inicio }}" required>
+        </div>
+
+        <div>
+            <label for="fim">Data final</label>
+            <input type="date" id="fim" name="fim"
+                   value="{{ filtros.fim }}" required>
+        </div>
+
+        <div>
+            <label for="agrupamento">Agrupamento</label>
+
+            <select name="agrupamento" id="agrupamento">
+
+                {% for codigo, nome in [
+                    ('dia', 'Diário'),
+                    ('semana', 'Semanal'),
+                    ('mes', 'Mensal')
+                ] %}
+
+                    <option value="{{ codigo }}"
+                        {% if filtros.agrupamento == codigo %}
+                            selected
+                        {% endif %}>
+                        {{ nome }}
+                    </option>
+
+                {% endfor %}
+
+            </select>
+        </div>
+
+        <button type="submit" class="botao">Consultar</button>
+    </form>
+
+    {% if erro %}
+        <p class="erro" role="alert">{{ erro }}</p>
+    {% endif %}
+
+    {% if relatorio %}
+
+        {% set r = relatorio.resumo %}
+
+        <h2>
+            {{ formatar_data(relatorio.inicio) }}
+            a {{ formatar_data(relatorio.fim) }}
+        </h2>
+
+        <section class="indicadores">
+
+            {% for titulo, valor, classe in [
+                ('Saldo inicial', r.saldo_inicial_centavos, ''),
+                ('Entradas líquidas', r.entradas_liquidas_centavos, 'positivo'),
+                ('Saídas líquidas', r.saidas_liquidas_centavos, 'negativo'),
+                ('Movimento líquido', r.resultado_liquido_centavos, ''),
+                ('Saldo final calculado', r.saldo_final_centavos, 'destaque')
+            ] %}
+
+                <article class="indicador {{ classe }}">
+                    <h3>{{ titulo }}</h3>
+
+                    <div class="valor">
+                        {{ formatar_reais(valor) }}
+                    </div>
+                </article>
+
+            {% endfor %}
+
+        </section>
+
+        <section class="painel tabela">
+
+            <h2>Movimentações registradas</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Tipo</th>
+                        <th class="numero">Registrado</th>
+                        <th class="numero">Estornos</th>
+                        <th class="numero">Líquido</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for titulo, bruto, estorno, liquido in [
+                        ('Entradas',
+                         r.entradas_brutas_centavos,
+                         r.estornos_entradas_centavos,
+                         r.entradas_liquidas_centavos),
+
+                        ('Saídas',
+                         r.saidas_brutas_centavos,
+                         r.estornos_saidas_centavos,
+                         r.saidas_liquidas_centavos),
+
+                        ('Transferências internas',
+                         r.transferencias_brutas_centavos,
+                         r.estornos_transferencias_centavos,
+                         r.transferencias_liquidas_centavos)
+                    ] %}
+
+                        <tr>
+                            <td>{{ titulo }}</td>
+                            <td class="numero">{{ formatar_reais(bruto) }}</td>
+                            <td class="numero">{{ formatar_reais(estorno) }}</td>
+                            <td class="numero"><strong>{{ formatar_reais(liquido) }}</strong></td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+
+            <p class="nota">
+                Transferências internas não alteram o saldo consolidado.
+                Estornos são contabilizados na data da movimentação de estorno.
+            </p>
+        </section>
+
+        <section class="painel tabela">
+
+            <h2>Saldos por conta</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Conta</th>
+                        <th class="numero">Saldo inicial</th>
+                        <th class="numero">Créditos</th>
+                        <th class="numero">Débitos</th>
+                        <th class="numero">Saldo final</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for c in relatorio.contas %}
+                        <tr>
+                            <td>{{ c.nome }}</td>
+                            <td class="numero">{{ formatar_reais(c.saldo_inicial_centavos) }}</td>
+                            <td class="numero positivo">{{ formatar_reais(c.creditos_centavos) }}</td>
+                            <td class="numero negativo">{{ formatar_reais(c.debitos_centavos) }}</td>
+                            <td class="numero"><strong>{{ formatar_reais(c.saldo_calculado_centavos) }}</strong></td>
+                        </tr>
+                    {% endfor %}
+
+                </tbody>
+            </table>
+        </section>
+
+        <section class="painel tabela">
+
+            <h2>Evolução por período</h2>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Período</th>
+                        <th class="numero">Saldo inicial</th>
+                        <th class="numero">Entradas líquidas</th>
+                        <th class="numero">Saídas líquidas</th>
+                        <th class="numero">Movimento líquido</th>
+                        <th class="numero">Saldo final</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for p in relatorio.periodos %}
+
+                        <tr>
+                            <td>
+                                {{ formatar_data(p.inicio) }}
+                                {% if p.inicio != p.fim %}
+                                    a {{ formatar_data(p.fim) }}
+                                {% endif %}
+                            </td>
+
+                            <td class="numero">
+                                {{ formatar_reais(p.saldo_inicial_centavos) }}
+                            </td>
+
+                            <td class="numero positivo">
+                                {{ formatar_reais(p.entradas_liquidas_centavos) }}
+                            </td>
+
+                            <td class="numero negativo">
+                                {{ formatar_reais(p.saidas_liquidas_centavos) }}
+                            </td>
+
+                            <td class="numero {{ 'negativo' if p.resultado_liquido_centavos < 0 else 'positivo' }}">
+                                {{ formatar_reais(p.resultado_liquido_centavos) }}
+                            </td>
+
+                            <td class="numero">
+                                <strong>{{ formatar_reais(p.saldo_final_centavos) }}</strong>
+                            </td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+        </section>
+
+        <section class="painel tabela">
+
+            <h2>Movimentações por categoria</h2>
+
+            {% set tipos = {
+                'ENTRADA': [
+                    'Entrada',
+                    'entradas_brutas_centavos',
+                    'estornos_entradas_centavos',
+                    'entradas_liquidas_centavos'
+                ],
+
+                'SAIDA': [
+                    'Saída',
+                    'saidas_brutas_centavos',
+                    'estornos_saidas_centavos',
+                    'saidas_liquidas_centavos'
+                ],
+
+                'TRANSFERENCIA': [
+                    'Transferência',
+                    'transferencias_brutas_centavos',
+                    'estornos_transferencias_centavos',
+                    'transferencias_liquidas_centavos'
+                ]
+            } %}
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>Categoria</th>
+                        <th>Tipo</th>
+                        <th class="numero">Registrado</th>
+                        <th class="numero">Estornado</th>
+                        <th class="numero">Líquido</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for c in relatorio.categorias %}
+
+                        {% set campos = tipos[c.tipo] %}
+
+                        <tr>
+                            <td>
+                                {{ c.nome }}
+
+                                {% if c.legado %}
+                                    <small class="nota">
+                                        (sem catálogo)
+                                    </small>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ campos[0] }}</td>
+
+                            <td class="numero">
+                                {{ formatar_reais(c[campos[1]]) }}
+                            </td>
+
+                            <td class="numero">
+                                {{ formatar_reais(c[campos[2]]) }}
+                            </td>
+
+                            <td class="numero">
+                                <strong>{{ formatar_reais(c[campos[3]]) }}</strong>
+                            </td>
+                        </tr>
+
+                    {% else %}
+
+                        <tr>
+                            <td colspan="5">Nenhuma movimentação no período.</td>
+                        </tr>
+
+                    {% endfor %}
+
+                </tbody>
+            </table>
+        </section>
+
+        {% macro tabela_vinculos(titulo, registros) %}
+
+            <section class="painel tabela">
+
+                <h2>{{ titulo }}</h2>
+
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Identificação</th>
+                            <th class="numero">Entradas líquidas</th>
+                            <th class="numero">Saídas líquidas</th>
+                            <th class="numero">Transferências líquidas</th>
+                            <th class="numero">Movimento líquido</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for registro in registros %}
+
+                        <tr>
+                            <td>{{ registro.nome }}</td>
+
+                            <td class="numero positivo">
+                                {{ formatar_reais(registro.entradas_liquidas_centavos) }}
+                            </td>
+
+                            <td class="numero negativo">
+                                {{ formatar_reais(registro.saidas_liquidas_centavos) }}
+                            </td>
+
+                            <td class="numero">
+                                {{ formatar_reais(registro.transferencias_liquidas_centavos) }}
+                            </td>
+
+                            <td class="numero">
+                                <strong>{{ formatar_reais(registro.resultado_liquido_centavos) }}</strong>
+                            </td>
+                        </tr>
+
+                        {% else %}
+
+                            <tr>
+                                <td colspan="5">Nenhuma movimentação no período.</td>
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+                </table>
+            </section>
+
+        {% endmacro %}
+
+        {{ tabela_vinculos('Movimentações por veículo', relatorio.veiculos) }}
+
+        {{ tabela_vinculos('Movimentações por motorista', relatorio.motoristas) }}
+
+        <p class="nota">
+            Este relatório representa movimentações registradas no caixa.
+            Não equivale ao faturamento das jornadas ou ao lucro contábil.
+            Os agrupamentos por veículo e motorista são visões independentes
+            e não devem ser somados entre si.
+        </p>
+
+    {% endif %}
+
+</main>
+</body>
+</html>
