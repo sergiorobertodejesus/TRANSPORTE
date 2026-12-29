@@ -1145,3 +1145,125 @@ class TestCaixaRotas(AmbienteFlask):
 
         self.assertEqual(resposta.status_code, 302)
         self.assertIn("/caixa/abertura", resposta.location)
+
+
+    def test_pdf_financeiro_protegido(self):
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/pdf"
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("login_admin", resposta.location)
+
+    def test_pdf_financeiro_download(self):
+
+        token = self.acessar_caixa()
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova",
+            data=self.dados_padrao(token)
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/pdf",
+            query_string={
+                "inicio": "2026-12-21",
+                "fim": "2026-12-27",
+                "agrupamento": "semana"
+            }
+        )
+
+        self.addCleanup(resposta.close)
+
+        self.assertEqual(resposta.status_code, 200)
+        self.assertEqual(resposta.mimetype, "application/pdf")
+
+        self.assertIn(
+            "attachment",
+            resposta.headers["Content-Disposition"]
+        )
+
+        self.assertIn(
+            "ER_Transporte_Caixa_2026-12-21_a_2026-12-27.pdf",
+            resposta.headers["Content-Disposition"]
+        )
+
+        self.assertIn(
+            "no-store",
+            resposta.headers["Cache-Control"]
+        )
+
+        self.assertTrue(resposta.data.startswith(b"%PDF-"))
+
+    def test_pdf_financeiro_periodo_invalido(self):
+
+        self.acessar_caixa()
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/pdf",
+            query_string={
+                "inicio": "2026-12-27",
+                "fim": "2026-12-21",
+                "agrupamento": "dia"
+            }
+        )
+
+        self.assertEqual(resposta.status_code, 400)
+
+    def test_pdf_financeiro_sem_abertura(self):
+
+        self.acessar_caixa()
+
+        with closing(self.database.conectar()) as db, db:
+            db.execute("DELETE FROM caixa_abertura")
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/pdf"
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/caixa/abertura", resposta.location)
+
+    def test_pdf_financeiro_link_relatorio(self):
+
+        from html import unescape
+        from urllib.parse import urlsplit, parse_qs
+        import re
+
+        self.acessar_caixa()
+
+        filtros = {
+            "inicio": "2026-12-21",
+            "fim": "2026-12-27",
+            "agrupamento": "semana"
+        }
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio",
+            query_string=filtros
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+
+        texto = resposta.get_data(as_text=True)
+
+        self.assertIn("Exportar PDF", texto)
+
+        link = re.search(
+            r'href="(/caixa/relatorio/pdf\?[^"]+)"',
+            texto
+        )
+
+        self.assertIsNotNone(link)
+
+        parametros = parse_qs(
+            urlsplit(unescape(link.group(1))).query
+        )
+
+        self.assertEqual(
+            parametros,
+            {campo: [valor] for campo, valor in filtros.items()}
+        )

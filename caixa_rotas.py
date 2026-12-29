@@ -35,6 +35,7 @@ from caixa_servico import (
 
 
 from caixa_relatorio import consultar_relatorio_caixa
+from caixa_pdf import gerar_pdf_caixa
 from caixa_excel import gerar_excel_caixa
 
 
@@ -770,5 +771,49 @@ def criar_blueprint_caixa(conectar):
         resposta.headers["Cache-Control"] = "private, no-store"
 
         return resposta
+
+
+    @bp.route("/relatorio/pdf", methods=["GET"])
+    def exportar_relatorio_pdf():
+
+        filtros = {
+            campo: request.args.get(campo, "").strip()
+            for campo in ("inicio", "fim", "agrupamento")
+        }
+
+        with closing(conectar()) as db:
+
+            if consultar_abertura(db) is None:
+                return redirect(url_for("caixa.abertura"))
+
+            try:
+
+                relatorio = consultar_relatorio_caixa(
+                    db, **filtros
+                )
+
+            except ValueError as exc:
+
+                abort(400, description=str(exc))
+
+        arquivo = gerar_pdf_caixa(relatorio)
+
+        nome = (
+            f"ER_Transporte_Caixa_"
+            f"{relatorio['inicio']}_a_"
+            f"{relatorio['fim']}.pdf"
+        )
+
+        resposta = send_file(
+            arquivo,
+            mimetype="application/pdf",
+            as_attachment=True,
+            download_name=nome
+        )
+
+        resposta.headers["Cache-Control"] = "private, no-store"
+
+        return resposta
+
 
     return bp

@@ -186,6 +186,14 @@
             ) }}">
                 Exportar Excel
             </a>
+            <a class="botao" href="{{ url_for(
+                'caixa.exportar_relatorio_pdf',
+                inicio=relatorio.inicio,
+                fim=relatorio.fim,
+                agrupamento=relatorio.agrupamento
+            ) }}">
+                Exportar PDF
+            </a>
         {% endif %}
     </form>
 
