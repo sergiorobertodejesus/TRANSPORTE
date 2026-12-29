@@ -176,6 +176,17 @@
         </div>
 
         <button type="submit" class="botao">Consultar</button>
+
+        {% if relatorio %}
+            <a class="botao" href="{{ url_for(
+                'caixa.exportar_relatorio_excel',
+                inicio=relatorio.inicio,
+                fim=relatorio.fim,
+                agrupamento=relatorio.agrupamento
+            ) }}">
+                Exportar Excel
+            </a>
+        {% endif %}
     </form>
 
     {% if erro %}

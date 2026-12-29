@@ -1047,3 +1047,101 @@ class TestCaixaRotas(AmbienteFlask):
         self.assertEqual(resposta.status_code, 200)
         self.assertIn("Relatório gerencial", texto)
         self.assertIn('href="/caixa/relatorio"', texto)
+
+    def test_excel_financeiro_protegido(self):
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/excel"
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("login_admin", resposta.location)
+
+    def test_excel_financeiro_download(self):
+
+        from io import BytesIO
+        from openpyxl import load_workbook
+
+        token = self.acessar_caixa()
+
+        resposta = self.cliente.post(
+            "/caixa/movimentacoes/nova",
+            data=self.dados_padrao(token)
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/excel",
+            query_string={
+                "inicio": "2026-12-21",
+                "fim": "2026-12-27",
+                "agrupamento": "semana"
+            }
+        )
+
+        self.assertEqual(resposta.status_code, 200)
+
+        self.assertIn(
+            "spreadsheetml.sheet",
+            resposta.content_type
+        )
+
+        self.assertIn(
+            "attachment",
+            resposta.headers["Content-Disposition"]
+        )
+
+        self.assertIn(
+            "no-store",
+            resposta.headers["Cache-Control"]
+        )
+
+        wb = load_workbook(BytesIO(resposta.data))
+
+        self.addCleanup(wb.close)
+
+        valores = {
+            linha[0]: linha[1]
+            for linha in wb["Resumo"].iter_rows(
+                min_row=4,
+                values_only=True
+            )
+        }
+
+        self.assertEqual(
+            valores["Entradas líquidas"], 1000
+        )
+
+        self.assertEqual(
+            valores["Saldo final calculado"], 1000
+        )
+
+    def test_excel_financeiro_periodo_invalido(self):
+
+        self.acessar_caixa()
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/excel",
+            query_string={
+                "inicio": "2026-12-27",
+                "fim": "2026-12-21",
+                "agrupamento": "dia"
+            }
+        )
+
+        self.assertEqual(resposta.status_code, 400)
+
+    def test_excel_financeiro_sem_abertura(self):
+
+        self.acessar_caixa()
+
+        with closing(self.database.conectar()) as db, db:
+            db.execute("DELETE FROM caixa_abertura")
+
+        resposta = self.cliente.get(
+            "/caixa/relatorio/excel"
+        )
+
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/caixa/abertura", resposta.location)

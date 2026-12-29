@@ -12,6 +12,7 @@ from flask import (
     flash,
     redirect,
     render_template,
+    send_file,
     request,
     session,
     url_for
@@ -34,6 +35,7 @@ from caixa_servico import (
 
 
 from caixa_relatorio import consultar_relatorio_caixa
+from caixa_excel import gerar_excel_caixa
 
 
 def formatar_reais(centavos):
@@ -722,5 +724,51 @@ def criar_blueprint_caixa(conectar):
             formatar_reais=formatar_reais,
             formatar_data=formatar_data
         ), 400 if erro else 200
+
+
+    @bp.route("/relatorio/excel", methods=["GET"])
+    def exportar_relatorio_excel():
+
+        filtros = {
+            campo: request.args.get(campo, "").strip()
+            for campo in ("inicio", "fim", "agrupamento")
+        }
+
+        with closing(conectar()) as db:
+
+            if consultar_abertura(db) is None:
+                return redirect(url_for("caixa.abertura"))
+
+            try:
+
+                relatorio = consultar_relatorio_caixa(
+                    db, **filtros
+                )
+
+            except ValueError as exc:
+
+                abort(400, description=str(exc))
+
+        arquivo = gerar_excel_caixa(relatorio)
+
+        nome = (
+            f"ER_Transporte_Caixa_"
+            f"{relatorio['inicio']}_a_"
+            f"{relatorio['fim']}.xlsx"
+        )
+
+        resposta = send_file(
+            arquivo,
+            mimetype=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            as_attachment=True,
+            download_name=nome
+        )
+
+        resposta.headers["Cache-Control"] = "private, no-store"
+
+        return resposta
 
     return bp
