@@ -30,11 +30,49 @@
         }
 
         .botao {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            text-align: center;
             background: #153b50;
             color: white;
             padding: 12px 16px;
             border-radius: 8px;
             text-decoration: none;
+        }
+
+
+        .acoes {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin: 24px 0;
+        }
+
+        .usuario {
+            color: #64748b;
+            font-size: 14px;
+            margin: 6px 0;
+        }
+
+        .botao:hover {
+            background: #24536b;
+        }
+
+        .botao:focus-visible {
+            outline: 3px solid #64748b;
+            outline-offset: 3px;
+        }
+
+        @media (max-width: 600px) {
+            .acoes {
+                flex-direction: column;
+            }
+
+            .acoes .botao {
+                width: 100%;
+            }
         }
 
         .total {
@@ -78,6 +116,10 @@
         <div>
             <h1>ER TRANSPORTE</h1>
             <p>Back Office / Caixa</p>
+            <p class="usuario">
+                Administrador:
+                {{ session.get('administrador_usuario', 'Conectado') }}
+            </p>
         </div>
 
         <a class="botao" href="{{ url_for('painel_admin') }}">
@@ -94,38 +136,32 @@
         </p>
     {% endfor %}
 
-    <p>
+    <nav class="acoes" aria-label="Operações do caixa">
         <a class="botao"
            href="{{ url_for('caixa.nova_movimentacao') }}">
             + Nova movimentação
         </a>
-    </p>
 
-
-    <p>
-        <a class="botao" href="{{ url_for('caixa.extrato') }}">
+        <a class="botao"
+           href="{{ url_for('caixa.extrato') }}">
             Consultar extrato financeiro
         </a>
-    </p>
 
-
-    <p>
-        <a class="botao" href="{{ url_for('caixa.novo_fechamento') }}">
+        <a class="botao"
+           href="{{ url_for('caixa.novo_fechamento') }}">
             Fechar caixa
         </a>
-    </p>
 
-    <p>
-        <a class="botao" href="{{ url_for('caixa.fechamentos') }}">
+        <a class="botao"
+           href="{{ url_for('caixa.fechamentos') }}">
             Histórico de fechamentos
         </a>
-    </p>
 
-    <p>
-        <a class="botao" href="{{ url_for('caixa.relatorio_gerencial') }}">
+        <a class="botao"
+           href="{{ url_for('caixa.relatorio_gerencial') }}">
             Relatório gerencial
         </a>
-    </p>
+    </nav>
 
     <section class="total">
         <h2>Saldo consolidado registrado</h2>
